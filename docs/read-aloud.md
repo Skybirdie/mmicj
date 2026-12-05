@@ -89,6 +89,10 @@ Each rule has a short, commented list at the top of the file.
   `CONTENTS` in capitals -> "contents" (a voice spells it out as "C O N T ents"). It is the ordinary word.
   Add a name as `["Written", "how it sounds"]`; add `{anywhere:true}` as a third item to replace it inside other words too;
   add `tight:true` as well when the letters must touch (no space allowed between them), which is what `ICJ` uses so "Pacific Jazz" is never caught.
+- **Letter-spaced titles** (`C O M M U N I T Y   B O O K L E T`, a title drawn with wide letter spacing): the PDF hands over one item per letter, which a voice
+  spells out letter by letter. `js/readAloud.js` puts them back together before any rule runs (`mergeSpacedLetters` for one item per letter, using the gaps to find
+  the space between words; `joinSpacedLetters` for one string of single capitals, where two spaces in a row mean a word gap). The result, `COMMUNITY BOOKLET`, is then an
+  ordinary word in capitals and is said as "community booklet". Rows of fewer than 4 letters, widely spaced list labels (`A   B   C   D`) and the alphabet in order are left alone.
 - **Abbreviations**: `e.g.` -> "for example", `i.e.` -> "that is", `etc.` -> "et cetera", `Dr.` -> "Doctor", `p.` -> "page" and so on.
   Dotted capitals not listed (`U.S.A.`, `N.B.`) are spelled out as letters ("U S A").
 - **Colons, semicolons, dashes** are never spoken, in any form (`: ; - -- en/em/figure dashes`, full-width colon). They become a short pause (a comma).

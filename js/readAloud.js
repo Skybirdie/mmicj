@@ -176,10 +176,26 @@ function supMark(s){
     });
 }
 
+/* A title drawn with wide letter spacing can reach us as ONE string of single capitals ("C O M M U N I T Y  B O O K L E T").
+   A voice reads a row of single letters letter by letter, so the letters are put back together into words.
+   Two or more spaces in a row mark the gap between two words; with only single spaces the whole row is one word.
+   Only rows of 6+ capitals are touched (so "U S A F" or "A B C" stay as they are), and never a row that is just the
+   alphabet in order (the labels "A B C D E F" of a list of choices). */
+const SPACED_CAPS=/(^|[^\p{L}\p{N}])(\p{Lu}(?:[ \u00A0\u2009\u200A]+\p{Lu}){5,})(?![\p{L}\p{N}])/gu;
+function joinSpacedLetters(str){
+    return str.replace(SPACED_CAPS,(m,pre,run)=>{
+        const letters=run.replace(/[ \u00A0\u2009\u200A]+/g,"");
+        let inOrder=true;
+        for(let i=1;i<letters.length;i++)if(letters.charCodeAt(i)!==letters.charCodeAt(i-1)+1){inOrder=false;break;}
+        if(inOrder)return m;
+        return pre+run.split(/[ \u00A0\u2009\u200A]{2,}/).map(w=>w.replace(/[ \u00A0\u2009\u200A]+/g,"")).join(" ");
+    });
+}
+
 function tidy(str){
-    return supMark(String(str||""))
+    return joinSpacedLetters(supMark(String(str||""))
         .normalize("NFKC")
-        .replace(INVISIBLE," ")
+        .replace(INVISIBLE," "))
         .replace(/\s+/g," ")
         .trim();
 }
@@ -201,8 +217,49 @@ function findSuperscripts(items){
     return found;
 }
 
+/* A title drawn with wide letter spacing ("C O M M U N I T Y   B O O K L E T") can reach us as one item per
+   letter. Left alone it is read as a row of single letters and the voice spells it out. A run of 4+ single
+   capital letters on one line is put back together into words: a gap clearly wider than the usual gap between
+   the letters is the space between two words. A row whose gaps are wide (a list "A   B   C   D", a table) is
+   not letter spacing and is left alone. */
+function mergeSpacedLetters(items){
+    const single=it=>!!it&&typeof it.s==="string"&&/^\p{Lu}$/u.test(it.s.trim());
+    const out=[];
+    let n=0;
+    while(n<items.length){
+        if(!single(items[n])){out.push(items[n]);n++;continue;}
+        let m=n+1;
+        while(m<items.length&&single(items[m])){
+            const a=items[m-1],b=items[m],h=Math.max(a.h||0,b.h||0,1);
+            if(Math.abs(b.y-a.y)>0.6*h||b.x<a.x||b.x-(a.x+(a.w||0))>4*h)break;
+            m++;
+        }
+        const run=items.slice(n,m);
+        n=m;
+        if(run.length<4){run.forEach(it=>out.push(it));continue;}
+        const h=Math.max(1,...run.map(it=>it.h||0));
+        const gaps=[];
+        for(let i=1;i<run.length;i++)gaps.push(run[i].x-(run[i-1].x+(run[i-1].w||0)));
+        const med=gaps.slice().sort((a,b)=>a-b)[gaps.length>>1];
+        if(med>1.0*h){run.forEach(it=>out.push(it));continue;}      /* wide gaps: a list or a table, not letter spacing */
+        const wide=g=>g>1.8*Math.max(med,0)&&g-Math.max(med,0)>0.2*h;
+        let word=[run[0]];
+        const flush=last=>{
+            const f=word[0],l=word[word.length-1];
+            out.push({s:word.map(it=>it.s.trim()).join(""),x:f.x,y:f.y,w:Math.max(0,l.x+(l.w||0)-f.x),h:Math.max(...word.map(it=>it.h||0)),e:last?!!l.e:false});
+        };
+        for(let i=1;i<run.length;i++){
+            if(wide(gaps[i-1])){flush(false);word=[run[i]];}
+            else word.push(run[i]);
+        }
+        flush(true);
+    }
+    return out;
+}
+
 /* "Hello  world" -> items joined into visual lines */
 function toLines(items){
+    items=mergeSpacedLetters(items);
     const lines=[];
     let cur=null;
     const push=()=>{if(cur&&cur.t.trim())lines.push(cur);cur=null;};

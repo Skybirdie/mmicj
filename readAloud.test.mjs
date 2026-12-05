@@ -62,6 +62,27 @@ const lines=(texts,o={})=>({height:o.height??800,items:texts.map((t,i)=>item(t,o
   r=P({height:800,items:[item('Hel',50,700,{w:15,e:false}),item('lo',65,700,{w:10,e:false}),item('world',90,700,{w:25,e:true})]});
   ok(r[0]==='Hello world.','fragments on one line are glued; real gaps become a space: '+JSON.stringify(r));
 
+  /* ---- a title drawn with wide letter spacing must not be spelled out ("COMMUNITY BOOKLET") ---- */
+  {
+    const glyphs=(txt,o={})=>{const it=[];let x=50;for(const ch of txt){if(ch===' '){x+=o.word??30;continue;}it.push(item(ch,x,700,{w:14,h:o.h??24,e:false}));x+=14+(o.gap??8);}it[it.length-1].e=true;return {height:800,items:it};};
+    /* the rules file in a context of its own: this suite otherwise runs readAloud.js on its own */
+    const w2={};w2.window=w2;vm.createContext(w2);vm.runInContext(fs.readFileSync(new URL('./js/readAloudRules.js',import.meta.url).pathname,'utf8'),w2);
+    const RR=w2.ReadAloudRules;
+    r=P(glyphs('COMMUNITY BOOKLET'));
+    ok(r.length===1&&r[0]==='COMMUNITY BOOKLET.','letter-spaced title, one item per letter, is put back into two words: '+JSON.stringify(r));
+    ok(RR.spoken(r[0])==='community booklet.','... and is then said as plain words: '+RR.spoken(r[0]));
+    r=P({height:800,items:[item('C O M M U N I T Y   B O O K L E T',50,700,{h:24,w:300})]});
+    ok(r[0]==='COMMUNITY BOOKLET.','letter-spaced title in ONE string, with a wider gap between the words: '+JSON.stringify(r));
+    r=P({height:800,items:[item('Welcome to C O M M U N I T Y  B O O K L E T 2026',50,700,{w:300})]});
+    ok(r[0]==='Welcome to COMMUNITY BOOKLET 2026.','letter-spaced title inside a sentence: '+JSON.stringify(r));
+    r=P(glyphs('ABCD',{gap:33}));
+    ok(r[0]==='A B C D.','widely spaced list labels (A B C D) are not letter spacing and stay separate: '+JSON.stringify(r));
+    r=P({height:800,items:[item('Meet the U S A F and pick A B C D E F',50,700,{w:300})]});
+    ok(r[0]==='Meet the U S A F and pick A B C D E F.','short rows (U S A F) and the alphabet in order are left alone: '+JSON.stringify(r));
+    r=P({height:800,items:'LORD GOD'.split('').map((ch,n)=>item(ch,50+n*8,700,{w:8,h:12,e:n===7}))});
+    ok(r[0]==='LORD GOD.','ordinary text that arrives one glyph at a time is unchanged: '+JSON.stringify(r));
+  }
+
   r=P(lines(['\uFB01rst \u201Cquote\u201D here\u00AD ok']));
   ok(r[0]==='first "quote" here ok.'||r[0].startsWith('first'),'ligatures normalised and soft hyphens dropped: '+JSON.stringify(r));
 
