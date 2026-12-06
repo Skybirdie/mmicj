@@ -48,6 +48,18 @@ async iteration on `ReadableStream`, so pages still drew but reading their text 
 The speech check report now has a **"Patched by the app: ..."** line when the polyfill was needed, so "Browser lacks" no longer looks like an unresolved problem.
 Test: `node streamPolyfill.test.mjs`.
 
+## A cold start (Share Mode first) and a frozen engine
+A page opened from a share link has never asked the phone for its voices (Settings, which does, is not reachable there), so the first Listen tap
+could meet an **empty voice list**: the chosen voice was not found, every fallback level then spoke with "no voice" too, and an engine that
+accepted the piece and never answered left Listen stuck with nothing to recover it. Three changes in `js/readAloud.js`:
+- `api.init` asks for the voice list as soon as the page is up, and a start waits up to 2 s once (`voicesReady`) when the list is still empty.
+- A piece that is handed to the engine and never starts (no start, end or error within `START_STALL_MS`, 6 s) is treated like a refused piece:
+  the same fallback levels run (default voice, then a voice picked by language, then normal speed one piece at a time), and if every level
+  stalls Listen stops with the short "Speech is not working" message instead of hanging.
+- `revertBadVoice` leaves the reader's chosen voice alone while the voice list is empty (the voice was never really used, so it is not to blame).
+The fallback that starts with "no chosen voice" is skipped when no voice was chosen (it would repeat exactly what just failed).
+Tests: the "cold start" and "frozen engine" cases in `readAloud.test.mjs`.
+
 ## Share Mode
 A book opened through Share Mode (`js/shareViewer.js`) has the Listen button too: it is the first button in the Share Mode toolbar, left of Mute,
 with the same behaviour and the same Settings choice (a reader who switched Listen off sees no button there either). Videos and slideshows

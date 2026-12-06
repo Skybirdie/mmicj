@@ -637,6 +637,28 @@ function voiceCount(){
     try{return SS?(SS.getVoices()||[]).length:0;}catch(e){return 0;}
 }
 
+/* A phone only starts loading its voice list when it is first asked (and Share Mode never opens Settings, which is the
+   other place that asks), so a Listen tap on a freshly opened page can meet an EMPTY list: no chosen voice can be found
+   and every fallback level would then speak with "no voice" as well. The list is asked for as soon as the page is up
+   (api.init) and a start waits briefly for it. Resolves at once when the list is there, or when the phone has none. */
+let voicesWaited=false;      /* waited once already: a phone that never lists voices is not made to wait on every start */
+async function voicesReady(ms){
+    if(!SS||voiceCount()>0)return true;
+    if(voicesWaited)return false;
+    voicesWaited=true;
+    const t0=Date.now();
+    while(Date.now()-t0<ms){
+        await sleep(100);
+        if(voiceCount()>0)return true;
+    }
+    return voiceCount()>0;
+}
+
+/* A piece that is handed to the engine but never starts (no start, no end, no error: the engine is frozen) is treated
+   like a refused piece after this long, so the same fallback levels get their turn instead of nothing happening. */
+let START_STALL_MS=6000;
+api._setStallMs=ms=>{START_STALL_MS=ms;};      /* for the tests */
+
 let voiceTry=0;           /* which of the candidate voices level 2 is on */
 
 /* Voices that were refused during this session (usually their voice data is not installed on the phone). They are not
@@ -663,6 +685,9 @@ function noteWorked(u){
 let lastSwitchBack="";
 function revertBadVoice(u){
     if(!u||u._lvl!==0||!settings.voice||u._setting!==settings.voice||settings.voice===settings.good)return false;
+    /* The phone has not listed its voices yet (a cold start): the chosen voice was never really used (no voice list = the
+       engine's own default), so it is not the voice's fault. Keep the reader's choice. */
+    if(voiceCount()===0)return false;
     const bad=voiceByUri(settings.voice);
     lastSwitchBack=describeVoice(bad||{voiceURI:settings.voice});
     badVoices.add(settings.voice);
@@ -725,21 +750,68 @@ function speakList(list,from,token){
         let dead=false;                /* this run was replaced by a restart in safe mode: its late callbacks are ignored */
         cursor=from;
         const done=()=>{if(token===session&&!dead)resolve(true);};
+        let stallTimer=0;
+        const started=[],queued=[];
+        const stopRun=()=>{clearTimeout(stallTimer);};
+        /* a piece the phone cannot speak (an error, or no sign of life at all): start it again with a more cautious
+           setup. Returns false when every level has been used. */
+        const recover=(u,i)=>{
+            if(level>=3)return false;
+            const swapped=revertBadVoice(u);       /* the reader's own voice was the problem: back to the one that worked */
+            if(swapped){}
+            else if(level===2&&voiceTry<Math.min(candidateVoices().length,6)-1)voiceTry++;      /* the next voice */
+            else{level++;voiceTry=0;}
+            if(level===1&&!settings.voice)level=2;   /* level 1 would be exactly what just failed (no chosen voice): go to a voice picked by language */
+            dead=true;
+            stopRun();
+            hardCancel();
+            try{SS.resume();}catch(e){}
+            setTimeout(()=>{
+                if(token!==session)return;
+                speakList(list,i,token).then(resolve);
+            },swapped?400:level>=3?900:350);       /* a stuck engine needs a moment before it takes the next request */
+            return true;
+        };
+        const giveUp=code=>{
+            stopRun();
+            session++;
+            setState("idle");
+            if(diag)diagEnded("Speech stopped with the error: "+(code||"unknown"));
+            toast(code==="not-allowed"
+                ? "Speech was blocked. Tap Listen again."
+                : (code==="audio-busy"||code==="audio-hardware")
+                    ? "Audio is busy. Close other apps and tap Listen."
+                    : speechFailedMessage(code),6000);
+            resolve(false);
+        };
+        /* only the piece at the front of the queue is watched: the ones behind it cannot start before it ends */
+        const watch=i=>{
+            clearTimeout(stallTimer);
+            if(started[i]||!queued[i])return;
+            stallTimer=setTimeout(()=>{
+                if(token!==session||dead||started[i]||ended>=i)return;
+                if(diag)diagSpeechError("stalled");
+                if(!recover(queued[i],i))giveUp("stalled");
+            },START_STALL_MS);
+        };
         const enqueue=()=>{
             while(token===session&&!dead&&next<total&&next-ended<=(level>=3?1:2)&&holdAt<0){
                 const i=next++;
                 const u=makeUtterance(list[i].text);
-                u.onstart=()=>{if(token!==session||dead)return;noteWorked(u);if(diag)diagStarted(i);};
+                queued[i]=u;
+                u.onstart=()=>{if(token!==session||dead)return;started[i]=true;if(ended===i-1)clearTimeout(stallTimer);noteWorked(u);if(diag)diagStarted(i);};
                 const gapMs=list[i].gap>0&&i<total-1?Math.round(list[i].gap/settings.rate):0;
                 if(gapMs>0)holdAt=i;
                 const finish=()=>{
                     if(token!==session||dead)return;
                     ended=i;cursor=i+1;
+                    clearTimeout(stallTimer);
                     if(ended>=total-1)done();
                     else if(holdAt===i){
                         setTimeout(()=>{if(token!==session||dead)return;holdAt=-1;enqueue();},gapMs);
                     }
                     else enqueue();
+                    if(!dead&&token===session&&i+1<next)watch(i+1);       /* the next piece, already queued, is now at the front */
                 };
                 u.onend=()=>{errorRun=0;finish();};
                 u.onerror=ev=>{
@@ -747,39 +819,16 @@ function speakList(list,from,token){
                     const code=ev&&ev.error;
                     if(code==="canceled"||code==="interrupted")return;
                     if(diag)diagSpeechError(code);
-                    /* a voice / language the phone cannot use: start this piece again with the device's default voice */
-                    if(level<3&&RECOVERABLE.indexOf(code)>=0){
-                        const swapped=revertBadVoice(u);       /* the reader's own voice was the problem: back to the one that worked */
-                        if(swapped){}
-                        else if(level===2&&voiceTry<Math.min(candidateVoices().length,6)-1)voiceTry++;      /* the next voice */
-                        else{level++;voiceTry=0;}
-                        dead=true;
-                        hardCancel();
-                        try{SS.resume();}catch(e){}
-                        setTimeout(()=>{
-                            if(token!==session)return;
-                            speakList(list,i,token).then(resolve);
-                        },swapped?400:level>=3?900:350);       /* a stuck engine needs a moment before it takes the next request */
-                        return;
-                    }
+                    /* a voice / language the phone cannot use: start this piece again with a more cautious setup */
+                    if(RECOVERABLE.indexOf(code)>=0&&recover(u,i))return;
                     errorRun++;
-                    if(code==="not-allowed"||code==="audio-busy"||code==="audio-hardware"||errorRun>=3){
-                        session++;
-                        setState("idle");
-                        if(diag)diagEnded("Speech stopped with the error: "+(code||"unknown"));
-                        toast(code==="not-allowed"
-                            ? "Speech was blocked. Tap Listen again."
-                            : (code==="audio-busy"||code==="audio-hardware")
-                                ? "Audio is busy. Close other apps and tap Listen."
-                                : speechFailedMessage(code),6000);
-                        resolve(false);
-                        return;
-                    }
+                    if(code==="not-allowed"||code==="audio-busy"||code==="audio-hardware"||errorRun>=3){giveUp(code);return;}
                     finish();
                 };
                 live.push(u);
                 if(live.length>6)live.shift();
-                try{SS.speak(u);}catch(e){finish();}
+                try{SS.speak(u);}catch(e){finish();return;}
+                if(ended===i-1)watch(i);
             }
         };
         enqueue();
@@ -846,6 +895,8 @@ async function turnPage(before,token){
 async function run(token,resume){
     let emptyStreak=0;
     let first=resume||null;
+    await voicesReady(2000);                 /* a freshly opened page (Share Mode) may not have its voice list yet */
+    if(token!==session)return;
 
     while(token===session){
         if(!window.Reader||!Reader.isOpen()){finish(token);return;}
@@ -1554,6 +1605,7 @@ api.init=function(){
     if(!button)return;
     applyVisibility();
     if(!SS)return;
+    try{SS.getVoices();}catch(e){}           /* starts the phone loading its voice list (Share Mode never opens Settings, which asks too) */
     renderButton();
     button.addEventListener("click",()=>api.toggle());
 

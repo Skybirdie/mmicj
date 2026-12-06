@@ -134,12 +134,13 @@ function makeEnv(o={}){
     addEventListener(t,f){(docListeners[t]=docListeners[t]||[]).push(f)},
     dispatchEvent(ev){(docListeners[ev.type]||[]).forEach(f=>f(ev))}};
   /* fake speechSynthesis: speaks queued utterances one at a time, like a browser */
-  const SS={queue:[],speaking:false,pending:false,paused:false,cur:null,timer:null,canceled:0,
-    getVoices(){return o.voices||[{voiceURI:'v1',name:'Voice One',lang:'en-US',localService:true,default:true},{voiceURI:'v2',name:'Voice Two',lang:'en-GB',localService:false}]},
+  const SS={t0:Date.now(),queue:[],speaking:false,pending:false,paused:false,cur:null,timer:null,canceled:0,
+    getVoices(){if(o.voicesAfter&&Date.now()-SS.t0<o.voicesAfter)return [];return o.voices||[{voiceURI:'v1',name:'Voice One',lang:'en-US',localService:true,default:true},{voiceURI:'v2',name:'Voice Two',lang:'en-GB',localService:false}]},
     addEventListener(){},
     speak(u){this.queue.push(u);this.pending=true;if(!this.speaking)this._next()},
     _next(){const u=this.queue.shift();if(!u){this.speaking=false;this.pending=false;this.cur=null;return}
       this.speaking=true;this.cur=u;this.pending=this.queue.length>0;
+      if(o.hang&&o.hang(u))return;          /* a frozen engine: no start, no end, no error */
       this.timer=setTimeout(()=>{
         if(o.failWith||(o.failIf&&o.failIf(u))){u.onerror&&u.onerror({error:o.failWith||'synthesis-failed'});this._next();return}
         u.onstart&&u.onstart({});
@@ -163,7 +164,7 @@ function makeEnv(o={}){
       setTimeout(()=>{cur=sp.end+1;flipping=false;doc.dispatchEvent({type:'skyreader:pageChanged',detail:[cur,N]})},o.flipMs??10);return true},
     goTo(p){cur=p;doc.dispatchEvent({type:'skyreader:pageChanged',detail:[cur,N]})}};
   const Renderer={calls:[],async pageText(p){Renderer.calls.push(p);await sleep(1);if(o.textError)throw new TypeError(o.textError);return pages[p-1]}};
-  const store={};
+  const store=o.saved?{'mm-readaloud':JSON.stringify(o.saved)}:{};
   const win={document:doc,localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v)},addEventListener(){},
     Reader,Renderer,CustomEvent:class{constructor(t,d){this.type=t;this.detail=d&&d.detail}},
     __turnSounds:0,
@@ -356,6 +357,37 @@ const P1=(...t)=>lines(t,{w:300});
   const e=makeEnv({pages:[P1('One. Two. Three. Four. Five.'),P1('x.')],failWith:'synthesis-failed'});
   e.button.click();await until(()=>e.RA.state()==='idle'&&e.toastText()!=='',8000);   /* the cautious retries wait for a stuck engine to settle, then it gives up */
   ok(e.RA.state()==='idle'&&e.toastText()==='Speech is not working. Check device settings.','repeated failures: gives up with a short message ('+e.toastText()+')');
+}
+
+/* --- a freshly opened page (Share Mode): the phone has not listed its voices yet, or its engine is frozen --- */
+{
+  /* the voice list only appears 700 ms after the page is up: the reader's chosen voice must still be the one used */
+  const e=makeEnv({pages:[P1('Cover.'),P1('Hello there.')],single:true,saved:{rate:1,voice:'v2',good:'v2'},voicesAfter:700});
+  e.button.click();await until(()=>e.log.length>0,5000);
+  ok(e.log.length>0&&e.log[0].voice==='v2','cold start: waits for the voice list, then uses the chosen voice, not "no voice": '+JSON.stringify(e.log[0]));
+  e.RA.stop();
+}
+{
+  /* the engine accepts a piece with no voice and then never answers (frozen): after a while the cautious levels take over */
+  const e=makeEnv({pages:[P1('Cover.'),P1('Hello there.')],single:true,hang:u=>!u.voice});
+  e.RA._setStallMs(150);
+  e.button.click();await until(()=>e.log.length>0,8000);
+  ok(e.log.length>0&&!!e.log[0].voice,'frozen engine: a piece that never starts is retried with a voice picked by language, and is spoken: '+JSON.stringify(e.log[0]));
+  e.RA.stop();
+}
+{
+  const e=makeEnv({pages:[P1('Cover.'),P1('Hello there.')],single:true,hang:()=>true});
+  e.RA._setStallMs(120);
+  e.button.click();await until(()=>e.RA.state()==='idle'&&e.toastText()!=='',12000);
+  ok(e.RA.state()==='idle'&&e.toastText()==='Speech is not working. Check device settings.','engine frozen on every level: stops with the short message instead of hanging ('+e.toastText()+', '+e.RA.state()+')');
+}
+{
+  /* a slow but working engine is not mistaken for a frozen one */
+  const e=makeEnv({pages:[P1('Cover.'),P1('One. Two. Three.')],single:true,speakMs:60});
+  e.RA._setStallMs(400);
+  e.button.click();await until(()=>e.log.length>=3,5000);
+  ok(e.log.length>=3&&e.log.every(x=>x.voice===undefined),'slow engine: no false stall, nothing retried at another level: '+JSON.stringify(e.log.map(x=>x.voice)));
+  e.RA.stop();
 }
 
 /* --- header / footer memory is per book --- */
