@@ -16,6 +16,9 @@
    (keep these in step with #frontShareButton in css/front-page.css and
    #frontFormsButton in css/front-forms.css, which sits one slot further left).
    Layer: 200, like the other two.
+
+   A press-and-hold (about half a second) shares the group's /whatsapp address
+   instead of following the link: see js/frontWhatsapp.js.
    ========================================================= */
 
 #frontWhatsappButton{
@@ -44,6 +47,8 @@
     pointer-events:auto;
     -webkit-tap-highlight-color:transparent;
     -webkit-touch-callout:none;
+    -webkit-user-select:none;
+    user-select:none;
     touch-action:manipulation;
     transition:filter .2s ease, transform .2s ease;
 }
@@ -61,6 +66,9 @@
 #frontWhatsappButton:hover{filter:brightness(1.1);transform:translateY(-2px);}
 #frontWhatsappButton:active{transform:translateY(0) scale(.96);}
 #frontWhatsappButton:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+
+/* press-and-hold to share (js/frontWhatsapp.js): a small swell once the hold has registered, so a release now shares */
+#frontWhatsappButton.is-armed{filter:brightness(1.15);transform:scale(1.12);}
 
 @media (max-width:700px){
     #frontWhatsappButton{

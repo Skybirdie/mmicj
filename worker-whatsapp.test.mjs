@@ -7,6 +7,21 @@ import fs from "node:fs";
 import worker from "./worker.mjs";
 
 const GROUP = "https://chat.whatsapp.com/CcAzxSWS02R4AxaLzPSM96";
+
+/* width / height of a JPEG, read from its header (no image library needed) */
+function jpegSize(buf) {
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xFF) { i++; continue; }
+    const m = buf[i + 1];
+    if (m === 0xFF) { i++; continue; }
+    if ((m >= 0xC0 && m <= 0xCF) && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+const IMG = fs.readFileSync("assets/whatsapp-group.jpeg");
+const IMG_SIZE = jpegSize(IMG);
 const ctx = { waitUntil() {} };
 let failures = 0;
 const check = (name, ok, extra = "") => { console.log((ok ? "PASS" : "FAIL") + "  " + name + (extra ? "  [" + extra + "]" : "")); if (!ok) failures++; };
@@ -21,7 +36,10 @@ const env = { ASSETS: { fetch: async req => new Response("asset:" + new URL(req.
   const html = await res.text();
   check("GET /whatsapp answers 200 html", res.status === 200 && /text\/html/.test(res.headers.get("content-type") || ""));
   check("og:image is the whatsapp-group image on this host", html.includes(`<meta property="og:image" content="${BASE}/assets/whatsapp-group.jpeg">`));
-  check("og:image size hints (square 960)", html.includes('og:image:width" content="960"') && html.includes('og:image:height" content="960"'));
+  check("image is square (1:1)", !!IMG_SIZE && IMG_SIZE.w === IMG_SIZE.h, IMG_SIZE ? IMG_SIZE.w + "x" + IMG_SIZE.h : "unreadable");
+  check("og:image size hints match the real image (update WHATSAPP_PREVIEW_IMAGE_SIZE in worker.js if you resize it)",
+    !!IMG_SIZE && html.includes(`og:image:width" content="${IMG_SIZE.w}"`) && html.includes(`og:image:height" content="${IMG_SIZE.h}"`));
+  check("image is under 300 KB (WhatsApp skips large preview images)", IMG.length < 300 * 1024, Math.round(IMG.length / 1024) + " KB");
   check("og:url is the /whatsapp address", html.includes(`<meta property="og:url" content="${BASE}/whatsapp">`));
   check("og:title and twitter card present", /og:title" content="Join our WhatsApp group"/.test(html) && /twitter:card" content="summary_large_image"/.test(html));
   check("redirects to the group (meta refresh)", html.includes(`<meta http-equiv="refresh" content="0; url=${GROUP}">`));
