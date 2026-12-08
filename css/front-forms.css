@@ -10,17 +10,19 @@
    window are created by js/frontForms.js inside #frontPage the first time
    they are needed, so until then none of them exist on the page.
 
-   Button position: immediately LEFT of #frontShareButton (60px wide), so it
-   uses the share button's own offsets plus its width and a small gap:
-     wide      right: clamp(60px,5vw,20%) + 66px     bottom: 0
-     <=700px   right: clamp(5px,5vw,15%)  + 64px     bottom: clamp(110px,20vw,25%)
-   (keep these in step with #frontShareButton in css/front-page.css).
+   Button position: two slots LEFT of #frontShareButton (60px wide): the
+   WhatsApp button (css/front-whatsapp.css) sits in the slot between them. So
+   it uses the share button's own offsets plus two widths and two small gaps:
+     wide      right: clamp(60px,5vw,20%) + 132px    bottom: 0
+     <=700px   right: clamp(5px,5vw,15%)  + 128px    bottom: clamp(110px,20vw,25%)
+   (keep these in step with #frontShareButton in css/front-page.css and
+   #frontWhatsappButton in css/front-whatsapp.css).
    Layers: button 200 (like the share button), menu 205, form window 310.
    ========================================================= */
 
 #frontFormsButton{
     position:fixed;
-    right:calc(clamp(60px,5vw,20%) + 66px);
+    right:calc(clamp(60px,5vw,20%) + 132px);
     bottom:0;
     z-index:200;
 
@@ -73,7 +75,7 @@
 
 @media (max-width:700px){
     #frontFormsButton{
-        right:calc(clamp(5px,5vw,15%) + 64px);
+        right:calc(clamp(5px,5vw,15%) + 128px);
         bottom:clamp(110px,20vw,25%);
     }
 }

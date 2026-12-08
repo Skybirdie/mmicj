@@ -1,0 +1,74 @@
+/* =========================================================
+   FRONT PAGE WHATSAPP GROUP BUTTON  (css/front-whatsapp.css)
+   ---------------------------------------------------------
+   An icon-only link to the WhatsApp group (markup: #frontWhatsappButton in
+   index.html, inside #frontPage, so it is shown and hidden with the Front
+   Page like the share and join buttons). No script is involved: it is a
+   plain <a target="_blank">.
+
+   Look: identical to #frontFormsButton in css/front-forms.css (60x60, same
+   padding, radius, light-teal drawing, soft dark edge, hover lift).
+
+   Position: the slot between #frontFormsButton (left) and #frontShareButton
+   (right); each slot is 60px wide plus a small gap:
+     wide      right: clamp(60px,5vw,20%) + 66px     bottom: 0
+     <=700px   right: clamp(5px,5vw,15%)  + 64px     bottom: clamp(110px,20vw,25%)
+   (keep these in step with #frontShareButton in css/front-page.css and
+   #frontFormsButton in css/front-forms.css, which sits one slot further left).
+   Layer: 200, like the other two.
+   ========================================================= */
+
+#frontWhatsappButton{
+    position:fixed;
+    right:calc(clamp(60px,5vw,20%) + 66px);
+    bottom:0;
+    z-index:200;
+
+    width:60px;
+    height:60px;
+    box-sizing:border-box;
+    margin:0;
+    padding:8px;
+
+    display:flex;
+    align-items:center;
+    justify-content:center;
+
+    border:none;
+    border-radius:8px;
+    background:transparent;
+    color:#5eead4;
+    text-decoration:none;
+
+    cursor:pointer;
+    pointer-events:auto;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-touch-callout:none;
+    touch-action:manipulation;
+    transition:filter .2s ease, transform .2s ease;
+}
+
+#frontWhatsappButton svg{
+    display:block;
+    width:78%;
+    height:78%;
+    overflow:visible;
+    pointer-events:none;
+    /* a soft dark edge keeps the light-teal drawing readable on bright backgrounds */
+    filter:drop-shadow(0 1px 1.5px rgba(0,40,40,.55)) drop-shadow(0 0 1px rgba(0,40,40,.45));
+}
+
+#frontWhatsappButton:hover{filter:brightness(1.1);transform:translateY(-2px);}
+#frontWhatsappButton:active{transform:translateY(0) scale(.96);}
+#frontWhatsappButton:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+
+@media (max-width:700px){
+    #frontWhatsappButton{
+        right:calc(clamp(5px,5vw,15%) + 64px);
+        bottom:clamp(110px,20vw,25%);
+    }
+}
+
+@media (prefers-reduced-motion:reduce){
+    #frontWhatsappButton{transition:none;}
+}

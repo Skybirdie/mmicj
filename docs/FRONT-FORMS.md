@@ -1,6 +1,6 @@
 # Front Page forms: Join and Testify!
 
-A small button (two people and a plus sign, light-teal gradient) sits immediately left of the share button.
+A small button (two people and a plus sign, light-teal gradient) sits two slots left of the share button (the WhatsApp group button, see `docs/WHATSAPP-GROUP.md`, sits in the slot between them).
 Tapping it opens a little menu above it with **Join** and **Testify**. Each opens a form window
 (a centred window on wide screens, a bottom sheet on phones).
 
