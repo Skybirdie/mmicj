@@ -4,27 +4,37 @@
    A normal tap on #frontWhatsappButton is a plain link to the group and this
    script does not touch it. This adds one hidden gesture, meant mainly for
    administrators: press and hold the button for about half a second, then let
-   go. That shares the app's own /whatsapp address (see WHATSAPP_GROUP_URL in
-   worker.js), whose link preview uses assets/whatsapp-group.jpeg and which
-   forwards whoever opens it to the group.
+   go. That opens the phone's share sheet with the group picture
+   (assets/whatsapp-group.jpeg) AND the group link, which WhatsApp receives as
+   a photo with the link in its caption. The link is the button's own href, so
+   there is one place to change it (index.html); nothing goes through the Worker.
 
-     Phones / tablets  opens the native share sheet (title, text, link)
-     No share sheet    copies the link and shows the same "link copied" picture
-                       as the front share button (frontShare.js)
-     Keyboard          Shift+Enter on the focused button does the same
-     Console           FrontWhatsapp.share()  /  FrontWhatsapp.url()
+   Fallbacks, in this order, each only if the one before is not possible:
+     1. picture + link   (browsers that can share files: Android Chrome,
+                          iOS Safari 15+, Windows / Mac Chrome, Edge, Safari)
+     2. link only        (share sheet without file support, or the picture
+                          could not be loaded)
+     3. copy the link    (no share sheet at all) and show the same "link
+                          copied" picture as the front share button
+
+   Other ways in: Shift+Enter on the focused button, or from the console
+   FrontWhatsapp.share() and FrontWhatsapp.url().
 
    Details that matter:
      - The share opens when the finger is LIFTED, not when the hold time is
        reached: browsers only allow the share sheet from a finished tap.
+     - The picture is fetched a quarter of a second into a press (an ordinary
+       tap is shorter, so ordinary visitors never download it), so it is
+       normally ready by the time the finger lifts. If it is not, the share
+       waits for it for up to 1.5 seconds. It is kept in memory afterwards.
      - A press that is held, moved away from the button, or cancelled shares
-       nothing. The tap that would follow a successful hold is swallowed, so
-       it never also opens WhatsApp.
+       nothing. The tap that would follow a successful hold is swallowed, so it
+       never also opens WhatsApp.
      - The browser's own press-and-hold menu (touch screens) is suppressed
        on this button only. A right-click with a mouse still gives the normal
-       menu, so "Copy link address" there gives the group link itself.
-     - The link follows the address the app was opened from, so share from
-       the address you want people to see (for example the custom domain).
+       menu, so "Copy link address" there gives the group link.
+     - The link goes in the message text, not in a separate link field,
+       because some phones drop the link field when a picture is attached.
 
    Nothing here runs until the button is pressed, and a failure never reaches
    the rest of the app.
@@ -33,13 +43,16 @@
     "use strict";
 
     const BUTTON_ID      = "frontWhatsappButton";
-    const SHARE_PATH     = "/whatsapp";
+    const IMAGE_SRC      = "assets/whatsapp-group.jpeg";
+    const IMAGE_NAME     = "whatsapp-group.jpeg";
     const SHARE_TITLE    = "Join our WhatsApp group";
     const SHARE_TEXT     = "Join our WhatsApp group";
 
-    const HOLD_MS        = 550;     /* how long a press must last */
+    const PREFETCH_MS    = 250;     /* into a press, start loading the picture */
+    const HOLD_MS        = 550;     /* how long a press must last to count */
     const MOVE_TOLERANCE = 12;      /* px the finger / mouse may drift during the hold */
     const CLICK_GUARD_MS = 700;     /* a click this soon after a shared hold is ignored */
+    const IMAGE_WAIT_MS  = 1500;    /* longest a share waits for a picture still loading */
 
     /* the same picture, element and timing as js/frontShare.js (styled by #frontShareCopiedFeedback) */
     const FEEDBACK_ID  = "frontShareCopiedFeedback";
@@ -47,15 +60,53 @@
     const FEEDBACK_MS  = 1100;
 
     let feedbackTimer = 0;
+    let imageFile = null;           /* the picture, once loaded */
+    let imagePending = null;        /* the load in progress */
 
-    function shareUrl(){
-        let origin = "";
-        try{ origin = window.location.origin || ""; }catch(_){ }
-        return /^https?:\/\//i.test(origin) ? origin + SHARE_PATH : "";
+    /* the group link is the button's own href (a full https address) */
+    function groupUrl(){
+        try{
+            const b = document.getElementById(BUTTON_ID);
+            const href = b && b.getAttribute("href");
+            return /^https:\/\//i.test(href || "") ? href : "";
+        }catch(_){
+            return "";
+        }
     }
 
     /* ---------------------------------------------------------
-       Copy + confirmation (fallback when there is no share sheet)
+       The picture
+       --------------------------------------------------------- */
+    function loadImage(){
+        if(imageFile) return Promise.resolve(imageFile);
+        if(imagePending) return imagePending;
+        imagePending = Promise.resolve()
+            .then(function(){ return fetch(IMAGE_SRC); })
+            .then(function(res){
+                if(!res || !res.ok) throw new Error("picture not loaded");
+                return res.blob();
+            })
+            .then(function(blob){
+                imageFile = new File([blob], IMAGE_NAME, { type: blob.type || "image/jpeg" });
+                return imageFile;
+            })
+            .catch(function(){ return null; })
+            .then(function(file){
+                imagePending = null;     /* a failed load can be tried again next time */
+                return file;
+            });
+        return imagePending;
+    }
+
+    /* the picture if it is ready now, otherwise wait for it (but not for long) */
+    function pictureForShare(){
+        if(imageFile) return Promise.resolve(imageFile);
+        const wait = new Promise(function(resolve){ window.setTimeout(function(){ resolve(null); }, IMAGE_WAIT_MS); });
+        return Promise.race([loadImage(), wait]);
+    }
+
+    /* ---------------------------------------------------------
+       Copy + confirmation (last fallback)
        --------------------------------------------------------- */
     function showCopiedFeedback(){
         try{
@@ -106,27 +157,55 @@
     }
 
     /* ---------------------------------------------------------
-       Share
+       Share: picture + link, else link, else copy
        --------------------------------------------------------- */
-    function shareGroup(){
-        const url = shareUrl();
-        if(!url) return;
-        const data = { title: SHARE_TITLE, text: SHARE_TEXT, url: url };
+    function canShareData(data){
         try{
-            if(typeof navigator.share === "function" &&
-               (typeof navigator.canShare !== "function" || navigator.canShare(data))){
-                const p = navigator.share(data);
-                if(p && typeof p.then === "function"){
-                    p.catch(function(err){
-                        /* closing the share sheet is not an error */
-                        if(err && err.name === "AbortError") return;
-                        copyAndConfirm(url);
-                    });
-                }
-                return;
-            }
-        }catch(_){ /* fall through to copying */ }
-        copyAndConfirm(url);
+            if(typeof navigator.share !== "function") return false;
+            return typeof navigator.canShare !== "function" || navigator.canShare(data);
+        }catch(_){
+            return false;
+        }
+    }
+
+    /* try each way in turn; closing the share sheet stops everything, any other failure moves on */
+    function runShare(options, url, i){
+        if(i >= options.length){ copyAndConfirm(url); return; }
+        const data = options[i];
+        if(!canShareData(data)){ runShare(options, url, i + 1); return; }
+        let p;
+        try{
+            p = navigator.share(data);
+        }catch(_){
+            runShare(options, url, i + 1);
+            return;
+        }
+        if(p && typeof p.then === "function"){
+            p.catch(function(err){
+                if(err && err.name === "AbortError") return;
+                runShare(options, url, i + 1);
+            });
+        }
+    }
+
+    function shareGroup(){
+        const url = groupUrl();
+        if(!url) return;
+
+        const withLink = SHARE_TEXT + "\n" + url;
+        const linkOnly = { title: SHARE_TITLE, text: SHARE_TEXT, url: url };
+
+        /* the picture is normally ready already, so the share opens inside the release */
+        if(imageFile){
+            runShare([{ files: [imageFile], title: SHARE_TITLE, text: withLink }, linkOnly], url, 0);
+            return;
+        }
+        pictureForShare().then(function(file){
+            const options = [];
+            if(file) options.push({ files: [file], title: SHARE_TITLE, text: withLink });
+            options.push(linkOnly);
+            runShare(options, url, 0);
+        });
     }
 
     /* ---------------------------------------------------------
@@ -137,6 +216,7 @@
         if(!button || button.dataset.waBound === "true") return;
         button.dataset.waBound = "true";
 
+        let prefetchTimer = 0;
         let timer = 0;
         let down = false;          /* a press is in progress */
         let armed = false;         /* ...and has lasted HOLD_MS */
@@ -146,6 +226,7 @@
         let swallowClickUntil = 0;
 
         function reset(){
+            if(prefetchTimer){ window.clearTimeout(prefetchTimer); prefetchTimer = 0; }
             if(timer){ window.clearTimeout(timer); timer = 0; }
             down = false;
             armed = false;
@@ -162,6 +243,10 @@
             touchLike = e.pointerType !== "mouse";
             startX = e.clientX;
             startY = e.clientY;
+            prefetchTimer = window.setTimeout(function(){
+                prefetchTimer = 0;
+                if(down) loadImage();
+            }, PREFETCH_MS);
             timer = window.setTimeout(function(){
                 timer = 0;
                 if(!down) return;
@@ -219,7 +304,7 @@
         button.addEventListener("dragstart", function(e){ e.preventDefault(); });
     }
 
-    window.FrontWhatsapp = { share: shareGroup, url: shareUrl };
+    window.FrontWhatsapp = { share: shareGroup, url: groupUrl };
 
     if(document.readyState === "loading"){
         document.addEventListener("DOMContentLoaded", init);

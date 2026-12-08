@@ -1,11 +1,15 @@
-/* WhatsApp button press-and-hold share tests (front end): node frontWhatsapp.test.mjs */
+/* WhatsApp button tests (front end): node frontWhatsapp.test.mjs
+   Covers the press-and-hold share (picture + link) and the files that must agree with it. */
 import fs from 'fs';
 import vm from 'vm';
-const SRC = fs.readFileSync(new URL('./js/frontWhatsapp.js', import.meta.url).pathname, 'utf8');
+const here = p => new URL(p, import.meta.url).pathname;
+const SRC = fs.readFileSync(here('./js/frontWhatsapp.js'), 'utf8');
 let fails = 0;
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); fails++; } else console.log('ok  ', m); };
+const GROUP = 'https://chat.whatsapp.com/CcAzxSWS02R4AxaLzPSM96';
 
-/* a small fake page: controllable clock and timers, a button that records its listeners */
+/* a small fake page: controllable clock and timers, a button that records its listeners,
+   and stand-ins for fetch, File, the share sheet and the clipboard */
 function env(opts = {}) {
   let now = 1000;
   const timers = [];
@@ -26,107 +30,218 @@ function env(opts = {}) {
   const mkEl = () => ({
     dataset: {}, attrs: {}, style: {}, listeners: {}, className: '', id: '', src: '',
     classList: { s: new Set(), add(c) { this.s.add(c); }, remove(c) { this.s.delete(c); }, contains(c) { return this.s.has(c); } },
-    setAttribute(k, v) { this.attrs[k] = v; },
+    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; },
     addEventListener(t, f, cap) { (this.listeners[t] = this.listeners[t] || []).push({ f, cap: !!cap }); },
     appendChild(c) { return c; }, remove() {}, select() {}, setSelectionRange() {}
   });
   const button = mkEl();
-  /* dispatch like the browser: every listener gets the same event object */
+  button.attrs.href = opts.href === undefined ? GROUP : opts.href;
   const fire = (type, init = {}) => {
     const e = { type, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, ...init };
     (button.listeners[type] || []).forEach(l => l.f(e));
     return e;
   };
-  const made = [];
-  const calls = { share: [], copy: [], execCopy: 0, vibrate: 0 };
+
+  const calls = { share: [], copy: [], execCopy: 0, vibrate: 0, fetch: [] };
+
+  /* fetch: 'ok' (default), 'fail' (network error), 'status' (404), 'slow' (answered by hand) */
+  const mode = opts.fetchMode || 'ok';
+  const slow = { resolve: null };
+  const fetchStub = url => {
+    calls.fetch.push(url);
+    if (mode === 'fail') return Promise.reject(new Error('offline'));
+    const res = { ok: mode !== 'status', blob: () => Promise.resolve({ type: opts.blobType === undefined ? 'image/jpeg' : opts.blobType }) };
+    if (mode === 'slow') return new Promise(r => { slow.resolve = () => r(res); });
+    return Promise.resolve(res);
+  };
+  class FileStub { constructor(parts, name, o) { this.parts = parts; this.name = name; this.type = o && o.type; } }
+
   const navigator = {};
   if (opts.share !== false) {
-    navigator.share = d => { calls.share.push(d); return opts.shareResult ? opts.shareResult() : Promise.resolve(); };
+    navigator.share = d => {
+      calls.share.push(d);
+      const rej = (opts.shareRejects || [])[calls.share.length - 1];
+      return rej ? Promise.reject(Object.assign(new Error(rej), { name: rej })) : Promise.resolve();
+    };
+  }
+  if (opts.canShare !== false) {
+    navigator.canShare = d => !(d && d.files && opts.filesUnsupported);
   }
   if (opts.clipboard !== false) {
     navigator.clipboard = { writeText: t => { calls.copy.push(t); return opts.clipboardFails ? Promise.reject(new Error('denied')) : Promise.resolve(); } };
   }
   navigator.vibrate = () => { calls.vibrate++; };
+
   const feedbackEls = {};
   const doc = {
     readyState: 'complete',
     getElementById: id => id === 'frontWhatsappButton' && !opts.noButton ? button : (feedbackEls[id] || null),
-    createElement(tag) { const e = mkEl(); e.tag = tag; made.push(e); return e; },
+    createElement() { return mkEl(); },
     addEventListener() {},
     execCommand() { calls.execCopy++; return true; },
     body: { appendChild(c) { if (c.id) feedbackEls[c.id] = c; return c; } }
   };
-  doc.execCommand = () => { calls.execCopy++; return true; };
   const win = {
-    document: doc, navigator, Date: { now: () => now }, console,
-    location: { origin: opts.origin === undefined ? 'https://mmicj.com' : opts.origin },
+    document: doc, navigator, Date: { now: () => now }, console, File: FileStub, fetch: fetchStub, Promise,
     setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout, requestAnimationFrame: f => f()
   };
   win.window = win; vm.createContext(win);
   vm.runInContext(SRC, win);
   const flush = () => new Promise(r => setTimeout(r, 0));
-  return { win, button, fire, advance, calls, feedbackEls, flush, made };
+  return { win, button, fire, advance, calls, feedbackEls, flush, slow };
 }
 
 const touch = (id = 1) => ({ pointerId: id, pointerType: 'touch', isPrimary: true, button: 0, clientX: 100, clientY: 100 });
 const mouse = (id = 1) => ({ pointerId: id, pointerType: 'mouse', isPrimary: true, button: 0, clientX: 100, clientY: 100 });
-const EXPECT = { title: 'Join our WhatsApp group', text: 'Join our WhatsApp group', url: 'https://mmicj.com/whatsapp' };
+const TEXT = 'Join our WhatsApp group';
+const WITH_LINK = TEXT + '\n' + GROUP;
+const keys = o => Object.keys(o).sort().join(',');
 
-{ /* a normal tap does nothing of ours */
+/* press, wait long enough for the picture to load and the hold to register, release */
+async function holdAndRelease(e, pointer = touch) {
+  e.fire('pointerdown', pointer());
+  e.advance(300); await e.flush();
+  e.advance(300);
+  return e.fire('pointerup', pointer());
+}
+
+{ /* an ordinary tap: nothing of ours, and the picture is not even downloaded */
   const e = env();
   e.fire('pointerdown', touch()); e.advance(120);
   e.fire('pointerup', touch());
   const click = e.fire('click');
   ok(e.calls.share.length === 0 && e.calls.copy.length === 0, 'tap: nothing is shared or copied');
+  ok(e.calls.fetch.length === 0, 'tap: the picture is not downloaded');
   ok(!click.defaultPrevented && !click.stopped, 'tap: the click is left alone, so the link opens the group');
   ok(!e.button.classList.contains('is-armed'), 'tap: no hold cue');
 }
-{ /* hold then release: share sheet with the /whatsapp link */
+{ /* a press that is released before the hold time loads the picture but shares nothing */
+  const e = env();
+  e.fire('pointerdown', touch()); e.advance(400); await e.flush();
+  e.fire('pointerup', touch());
+  ok(e.calls.fetch.length === 1 && e.calls.share.length === 0, 'short press: picture loaded ahead, nothing shared');
+  ok(!e.fire('click').defaultPrevented, 'short press: the click still opens the group');
+}
+{ /* the real thing: hold, release, picture + link */
   const e = env();
   e.fire('pointerdown', touch());
-  e.advance(300);
+  e.advance(200);
+  ok(e.calls.fetch.length === 0, 'hold: the picture is not requested before a quarter of a second');
+  e.advance(100); await e.flush();
+  ok(e.calls.fetch.length === 1 && e.calls.fetch[0] === 'assets/whatsapp-group.jpeg', 'hold: the picture is requested a quarter of a second in');
   ok(!e.button.classList.contains('is-armed'), 'hold: not armed before the hold time');
   e.advance(300);
   ok(e.button.classList.contains('is-armed') && e.calls.vibrate === 1, 'hold: armed (cue + buzz) after the hold time');
   ok(e.calls.share.length === 0, 'hold: nothing is shared until the finger lifts');
   const up = e.fire('pointerup', touch());
-  ok(e.calls.share.length === 1 && JSON.stringify(e.calls.share[0]) === JSON.stringify(EXPECT), 'release: share sheet opens with title, text and the /whatsapp link');
+  ok(e.calls.share.length === 1, 'release: the share sheet opens immediately (inside the release)');
+  const d = e.calls.share[0];
+  ok(d.files && d.files.length === 1 && d.files[0].name === 'whatsapp-group.jpeg' && d.files[0].type === 'image/jpeg', 'release: the picture is attached as whatsapp-group.jpeg (image/jpeg)');
+  ok(d.text === WITH_LINK && d.title === TEXT, 'release: the message text carries the group link');
+  ok(!('url' in d), 'release: the link is in the text only, not in a separate url field');
   ok(up.defaultPrevented, 'release: pointerup default prevented');
   ok(!e.button.classList.contains('is-armed'), 'release: the cue is cleared');
   const click = e.fire('click');
   ok(click.defaultPrevented && click.stopped, 'release: the click that follows is swallowed (the group does not also open)');
   e.advance(800);
-  const click2 = e.fire('click');
-  ok(!click2.defaultPrevented, 'later: a normal tap is not blocked');
+  ok(!e.fire('click').defaultPrevented, 'later: a normal tap is not blocked');
+  /* second time: the picture is already in memory */
+  await holdAndRelease(e);
+  ok(e.calls.share.length === 2 && e.calls.fetch.length === 1, 'second share: uses the picture already loaded (no second download)');
 }
-{ /* the link follows the host the app was opened from */
-  const e = env({ origin: 'https://abc.workers.dev' });
-  e.fire('pointerdown', touch()); e.advance(600); e.fire('pointerup', touch());
-  ok(e.calls.share[0].url === 'https://abc.workers.dev/whatsapp', 'link follows the address the app was opened from');
-  ok(e.win.FrontWhatsapp.url() === 'https://abc.workers.dev/whatsapp', 'FrontWhatsapp.url() agrees');
+{ /* released before the picture arrived: wait for it */
+  const e = env({ fetchMode: 'slow' });
+  await holdAndRelease(e);
+  ok(e.calls.share.length === 0, 'slow picture: the share waits for it');
+  e.slow.resolve(); await e.flush();
+  ok(e.calls.share.length === 1 && e.calls.share[0].files && e.calls.share[0].files[0].name === 'whatsapp-group.jpeg', 'slow picture: shares with the picture as soon as it arrives');
 }
-{ /* moving away cancels */
+{ /* never arrives: after 1.5 s share the link alone */
+  const e = env({ fetchMode: 'slow' });
+  await holdAndRelease(e);
+  e.advance(1400); await e.flush();
+  ok(e.calls.share.length === 0, 'very slow picture: still waiting at 1.4 s');
+  e.advance(200); await e.flush();
+  ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].url === GROUP && e.calls.share[0].text === TEXT && e.calls.share[0].title === TEXT, 'very slow picture: after 1.5 s the link alone is shared (title, text, url)');
+}
+{ /* picture cannot be loaded: link only, and next time it is tried again */
+  for (const fetchMode of ['fail', 'status']) {
+    const e = env({ fetchMode });
+    await holdAndRelease(e); await e.flush();
+    ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].url === GROUP, `picture ${fetchMode === 'fail' ? 'offline' : 'not found'}: the link alone is shared`);
+    e.advance(800);
+    const tried = e.calls.fetch.length;
+    await holdAndRelease(e); await e.flush();
+    ok(e.calls.fetch.length > tried, `picture ${fetchMode === 'fail' ? 'offline' : 'not found'}: the next share tries the picture again`);
+  }
+}
+{ /* a type-less response still becomes a jpeg file */
+  const e = env({ blobType: '' });
+  const up = await holdAndRelease(e);
+  ok(e.calls.share[0].files[0].type === 'image/jpeg', 'picture with no type from the server: sent as image/jpeg');
+}
+{ /* browser cannot share files */
+  const e = env({ filesUnsupported: true });
+  await holdAndRelease(e); await e.flush();
+  ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].url === GROUP, 'no file sharing: the link alone is shared');
+}
+{ /* browser has no canShare: files are tried, and a failure falls back to the link */
+  const e = env({ canShare: false, shareRejects: ['TypeError'] });
+  await holdAndRelease(e); await e.flush();
+  ok(e.calls.share.length === 2 && e.calls.share[0].files && !e.calls.share[1].files, 'no canShare, file share fails: falls back to the link alone');
+}
+{ /* share sheet refused, then the link share refused too: copy */
+  const e = env({ shareRejects: ['NotAllowedError', 'NotAllowedError'] });
+  await holdAndRelease(e); await e.flush(); await e.flush();
+  ok(e.calls.share.length === 2, 'both shares refused: both were tried (picture, then link)');
+  ok(e.calls.copy.length === 1 && e.calls.copy[0] === GROUP, 'both shares refused: the group link is copied');
+  const fb = e.feedbackEls.frontShareCopiedFeedback;
+  ok(fb && fb.classList.contains('visible') && fb.src === 'assets/link-copied.gif', 'both shares refused: the link-copied picture is shown');
+}
+{ /* share sheet closed by the person */
+  const e = env({ shareRejects: ['AbortError'] });
+  await holdAndRelease(e); await e.flush(); await e.flush();
+  ok(e.calls.share.length === 1 && e.calls.copy.length === 0, 'share sheet dismissed: nothing else is tried and nothing is copied');
+}
+{ /* no share sheet at all */
+  const e = env({ share: false });
+  await holdAndRelease(e); await e.flush(); await e.flush();
+  ok(e.calls.copy.length === 1 && e.calls.copy[0] === GROUP, 'no share sheet: the group link is copied');
+  const fb = e.feedbackEls.frontShareCopiedFeedback;
+  ok(fb && fb.classList.contains('visible'), 'no share sheet: the link-copied picture is shown');
+  e.advance(1200);
+  ok(!fb.classList.contains('visible'), 'the picture fades after about a second');
+  const c = env({ share: false, clipboardFails: true });
+  await holdAndRelease(c); await c.flush(); await c.flush();
+  ok(c.calls.execCopy === 1 && c.feedbackEls.frontShareCopiedFeedback, 'clipboard blocked: falls back to the old copy command and still confirms');
+}
+{ /* the link is the button's own href */
+  const e = env({ href: 'https://chat.whatsapp.com/SomethingElse123' });
+  await holdAndRelease(e);
+  ok(e.calls.share[0].text === TEXT + '\nhttps://chat.whatsapp.com/SomethingElse123', 'the shared link is read from the button href (changed in one place only)');
+  ok(e.win.FrontWhatsapp.url() === 'https://chat.whatsapp.com/SomethingElse123', 'FrontWhatsapp.url() agrees');
+  const bad = env({ href: '#' });
+  await holdAndRelease(bad); await bad.flush();
+  ok(bad.calls.share.length === 0 && bad.calls.copy.length === 0, 'a button with no proper https link shares nothing');
+}
+{ /* moving away cancels (and cancels the picture request if it was early) */
   const e = env();
   e.fire('pointerdown', touch()); e.advance(200);
   e.fire('pointermove', { ...touch(), clientX: 100, clientY: 140 });
   e.advance(600); e.fire('pointerup', touch());
-  ok(e.calls.share.length === 0 && !e.button.classList.contains('is-armed'), 'moving more than the tolerance cancels the hold');
+  ok(e.calls.share.length === 0 && e.calls.fetch.length === 0 && !e.button.classList.contains('is-armed'), 'moving more than the tolerance cancels the hold (no share, no download)');
+  const s = env();
+  s.fire('pointerdown', touch()); s.advance(200);
+  s.fire('pointermove', { ...touch(), clientX: 104, clientY: 103 });
+  s.advance(100); await s.flush(); s.advance(300); s.fire('pointerup', touch());
+  ok(s.calls.share.length === 1, 'a small drift during the hold still shares');
+  const a = env();
+  a.fire('pointerdown', touch()); a.advance(300); await a.flush(); a.advance(300);
+  a.fire('pointermove', { ...touch(), clientX: 200, clientY: 100 });
+  a.fire('pointerup', touch());
+  ok(a.calls.share.length === 0 && !a.button.classList.contains('is-armed'), 'dragging away after the cue appeared cancels it');
 }
-{ /* small drift is fine */
-  const e = env();
-  e.fire('pointerdown', touch()); e.advance(200);
-  e.fire('pointermove', { ...touch(), clientX: 104, clientY: 103 });
-  e.advance(500); e.fire('pointerup', touch());
-  ok(e.calls.share.length === 1, 'a small drift during the hold still shares');
-}
-{ /* move away after it is armed */
-  const e = env();
-  e.fire('pointerdown', touch()); e.advance(600);
-  e.fire('pointermove', { ...touch(), clientX: 200, clientY: 100 });
-  e.fire('pointerup', touch());
-  ok(e.calls.share.length === 0 && !e.button.classList.contains('is-armed'), 'dragging away after the cue appeared cancels it');
-}
-{ /* pointercancel, mouse leaving */
+{ /* pointercancel, mouse leaving, finger leaving */
   const e = env();
   e.fire('pointerdown', touch()); e.advance(600); e.fire('pointercancel', touch()); e.fire('pointerup', touch());
   ok(e.calls.share.length === 0, 'pointercancel cancels');
@@ -134,16 +249,16 @@ const EXPECT = { title: 'Join our WhatsApp group', text: 'Join our WhatsApp grou
   m.fire('pointerdown', mouse()); m.advance(300); m.fire('pointerleave', mouse()); m.advance(600); m.fire('pointerup', mouse());
   ok(m.calls.share.length === 0, 'a mouse that leaves the button cancels');
   const t = env();
-  t.fire('pointerdown', touch()); t.advance(300); t.fire('pointerleave', touch()); t.advance(300); t.fire('pointerup', touch());
+  t.fire('pointerdown', touch()); t.advance(300); await t.flush(); t.fire('pointerleave', touch()); t.advance(300); t.fire('pointerup', touch());
   ok(t.calls.share.length === 1, 'a finger is not cancelled by pointerleave (its events are captured)');
 }
 { /* mouse hold works; right button and second finger do not start one */
   const e = env();
-  e.fire('pointerdown', mouse()); e.advance(600); e.fire('pointerup', mouse());
+  await holdAndRelease(e, mouse);
   ok(e.calls.share.length === 1, 'mouse: press and hold shares');
   const r = env();
   r.fire('pointerdown', { ...mouse(), button: 2 }); r.advance(700); r.fire('pointerup', { ...mouse(), button: 2 });
-  ok(r.calls.share.length === 0, 'right mouse button never starts a hold');
+  ok(r.calls.share.length === 0 && r.calls.fetch.length === 0, 'right mouse button never starts a hold');
   const s = env();
   s.fire('pointerdown', { ...touch(2), isPrimary: false }); s.advance(700); s.fire('pointerup', { ...touch(2), isPrimary: false });
   ok(s.calls.share.length === 0, 'a second finger never starts a hold');
@@ -158,60 +273,49 @@ const EXPECT = { title: 'Join our WhatsApp group', text: 'Join our WhatsApp grou
   m.fire('pointerdown', mouse());
   ok(!m.fire('contextmenu').defaultPrevented, 'mouse: right-click menu is left alone');
 }
-{ /* no share sheet: copy + the same confirmation picture */
-  const e = env({ share: false });
-  e.fire('pointerdown', touch()); e.advance(600); e.fire('pointerup', touch());
-  await e.flush();
-  ok(e.calls.copy.length === 1 && e.calls.copy[0] === EXPECT.url, 'no share sheet: the /whatsapp link is copied');
-  const fb = e.feedbackEls.frontShareCopiedFeedback;
-  ok(fb && fb.classList.contains('visible') && fb.src === 'assets/link-copied.gif', 'no share sheet: the link-copied picture is shown');
-  e.advance(1200);
-  ok(!fb.classList.contains('visible'), 'the picture fades after about a second');
-}
-{ /* clipboard blocked: legacy copy */
-  const e = env({ share: false, clipboardFails: true });
-  e.fire('pointerdown', touch()); e.advance(600); e.fire('pointerup', touch());
-  await e.flush();
-  ok(e.calls.execCopy === 1 && e.feedbackEls.frontShareCopiedFeedback, 'clipboard blocked: falls back to the old copy command and still confirms');
-}
-{ /* share sheet closed vs failed */
-  const closed = env({ shareResult: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })) });
-  closed.fire('pointerdown', touch()); closed.advance(600); closed.fire('pointerup', touch());
-  await closed.flush();
-  ok(closed.calls.copy.length === 0, 'share sheet dismissed: nothing is copied');
-  const failed = env({ shareResult: () => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })) });
-  failed.fire('pointerdown', touch()); failed.advance(600); failed.fire('pointerup', touch());
-  await failed.flush();
-  ok(failed.calls.copy.length === 1, 'share sheet refused: the link is copied instead');
-}
 { /* keyboard */
   const e = env();
   const plain = e.fire('keydown', { key: 'Enter', shiftKey: false });
-  ok(e.calls.share.length === 0 && !plain.defaultPrevented, 'Enter alone: the link opens as normal');
+  ok(e.calls.share.length === 0 && e.calls.fetch.length === 0 && !plain.defaultPrevented, 'Enter alone: the link opens as normal');
   const shifted = e.fire('keydown', { key: 'Enter', shiftKey: true });
-  ok(e.calls.share.length === 1 && shifted.defaultPrevented, 'Shift+Enter shares');
+  await e.flush(); await e.flush();
+  ok(e.calls.share.length === 1 && e.calls.share[0].files && shifted.defaultPrevented, 'Shift+Enter shares the picture and link (loading the picture first)');
 }
-{ /* not an http(s) page, or no button */
-  const f = env({ origin: 'null' });
-  f.fire('pointerdown', touch()); f.advance(600); f.fire('pointerup', touch());
-  ok(f.calls.share.length === 0 && f.calls.copy.length === 0, 'an address with no usable origin shares nothing');
+{ /* no button, and binding once */
   const n = env({ noButton: true });
   ok(typeof n.win.FrontWhatsapp.share === 'function', 'no button on the page: the script loads quietly');
-}
-{ /* binds once */
   const e = env();
-  const before = Object.values(e.button.listeners).reduce((a, l) => a + l.length, 0);
+  const count = () => Object.values(e.button.listeners).reduce((a, l) => a + l.length, 0);
+  const before = count();
   vm.runInContext(SRC, e.win);
-  const after = Object.values(e.button.listeners).reduce((a, l) => a + l.length, 0);
-  ok(before === after && e.button.dataset.waBound === 'true', 'running the script twice does not bind twice');
+  ok(before === count() && e.button.dataset.waBound === 'true', 'running the script twice does not bind twice');
 }
-{ /* the page wires it up */
-  const index = fs.readFileSync(new URL('./index.html', import.meta.url).pathname, 'utf8');
-  const css = fs.readFileSync(new URL('./css/front-whatsapp.css', import.meta.url).pathname, 'utf8');
-  ok(/<script src="js\/frontWhatsapp\.js\?v=\w+"><\/script>/.test(index), 'index.html loads js/frontWhatsapp.js');
-  ok(index.indexOf('<script src="js/frontWhatsapp.js') > index.indexOf('id="frontWhatsappButton"'), 'the script is loaded after the button markup');
-  ok(/-webkit-touch-callout:none/.test(css) && /user-select:none/.test(css) && /#frontWhatsappButton\.is-armed\{/.test(css), 'css: no callout / selection, and the hold cue exists');
-  ok(/touch-action:manipulation/.test(css), 'css: touch-action unchanged');
+
+{ /* the files that must agree with it */
+  const index = fs.readFileSync(here('./index.html'), 'utf8');
+  const wr = fs.readFileSync(here('./wrangler.jsonc'), 'utf8');
+  const worker = fs.readFileSync(here('./worker.js'), 'utf8');
+  const formsCss = fs.readFileSync(here('./css/front-forms.css'), 'utf8');
+  const waCss = fs.readFileSync(here('./css/front-whatsapp.css'), 'utf8');
+  const sharePos = index.indexOf('id="frontShareButton"');
+  const waPos = index.indexOf('id="frontWhatsappButton"');
+  const formsPos = index.indexOf('id="frontFormsButton"');
+
+  ok(new RegExp(`id="frontWhatsappButton"[^>]*href="${GROUP}"`, 's').test(index), 'index.html: the button links straight to the group');
+  ok(/id="frontWhatsappButton"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/s.test(index), 'index.html: opens in a new tab safely');
+  ok(/id="frontWhatsappButton"[^>]*aria-label="Join our WhatsApp group"[^>]*>\s*<svg/s.test(index), 'index.html: icon only, with an accessible name');
+  ok(sharePos > 0 && sharePos < waPos && waPos < formsPos, 'index.html: markup sits between the share and join buttons');
+  ok(/css\/front-whatsapp\.css\?v=\w+/.test(index), 'index.html: stylesheet is linked');
+  ok(/<script src="js\/frontWhatsapp\.js\?v=\w+"><\/script>/.test(index) && index.indexOf('<script src="js/frontWhatsapp.js') > waPos, 'index.html: the script is loaded after the button');
+  ok(fs.existsSync(here('./assets/whatsapp-group.jpeg')), 'assets/whatsapp-group.jpeg exists');
+  ok(!/"\/whatsapp"/.test(wr) && !/WHATSAPP_GROUP/.test(worker), 'the Worker has no /whatsapp route any more (nothing goes through it)');
+
+  ok(/#frontWhatsappButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 66px\)/.test(waCss) && /right:calc\(clamp\(5px,5vw,15%\) \+ 64px\)/.test(waCss), 'css: whatsapp is one slot left of share (66px / 64px)');
+  ok(/#frontFormsButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 132px\)/.test(formsCss) && /right:calc\(clamp\(5px,5vw,15%\) \+ 128px\)/.test(formsCss), 'css: join button is one more slot left (132px / 128px)');
+  ok(['width:60px', 'height:60px', 'padding:8px', 'border-radius:8px', 'color:#5eead4', 'width:78%', 'height:78%'].every(t => waCss.includes(t) && formsCss.includes(t)), 'css: same size, padding, radius, icon size and colours as the join button');
+  ok(/bottom:0;/.test(waCss) && /bottom:clamp\(110px,20vw,25%\)/.test(waCss), 'css: same bottom offsets as the others');
+  ok(['#d9fff6', '#7ef0dc', '#2fc4b2'].every(c => index.split(c).length - 1 >= 2), 'icon uses the same teal gradient stops as the join icon');
+  ok(/-webkit-touch-callout:none/.test(waCss) && /user-select:none/.test(waCss) && /#frontWhatsappButton\.is-armed\{/.test(waCss) && /touch-action:manipulation/.test(waCss), 'css: no callout / selection while pressed, hold cue exists');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

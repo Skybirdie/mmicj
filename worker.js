@@ -133,46 +133,6 @@ const BASE_PREVIEW_MEMORY_TTL_MS =
   60000;
 
 /* =========================================================
-   WHATSAPP GROUP LINK  (/whatsapp)
-
-   The front page has an icon-only WhatsApp button (#frontWhatsappButton in
-   index.html) that opens the group's invite link directly. chat.whatsapp.com
-   shows WhatsApp's own card when it is pasted into a chat, so this app also
-   has its own address for the same group, <base>/whatsapp, that is meant to
-   be shared: it carries Open Graph tags (the card uses
-   assets/whatsapp-group.jpeg) and sends a person on to the group at once.
-
-   - It needs "/whatsapp" in run_worker_first in wrangler.jsonc (no file
-     answers that address). It reads no KV, writes nothing, and the image
-     itself is a static asset, so only the small page invokes the Worker.
-   - Changing the group link: change WHATSAPP_GROUP_URL here AND the href of
-     #frontWhatsappButton in index.html.
-   - Changing the card image: replace assets/whatsapp-group.jpeg (keep the
-     name) and update the size below if it is not 960x960. Chat apps keep
-     their own copy of a preview for a while.
-========================================================= */
-
-const WHATSAPP_GROUP_PATH =
-  "/whatsapp";
-
-const WHATSAPP_GROUP_URL =
-  "https://chat.whatsapp.com/CcAzxSWS02R4AxaLzPSM96";
-
-const WHATSAPP_PREVIEW_IMAGE_PATH =
-  "/assets/whatsapp-group.jpeg";
-
-/* Pixel size of the image (it is square); only used for the
-   og:image:width / og:image:height hints. */
-const WHATSAPP_PREVIEW_IMAGE_SIZE =
-  960;
-
-const WHATSAPP_PREVIEW_TITLE =
-  "Join our WhatsApp group";
-
-const WHATSAPP_PREVIEW_DESCRIPTION =
-  "Meditation Mornings in Christ Jesus: tap to join the group on WhatsApp.";
-
-/* =========================================================
    COMPOSED OG IMAGE STORE (KV)
 
    The Images binding bills every compose, and workers.dev has no
@@ -7049,67 +7009,6 @@ function trackShareOpen(request, env, target) {
   } catch (_) { /* counting must never affect a share link */ }
 }
 
-/*
- * GET /whatsapp : a tiny page with link-preview tags for the WhatsApp group
- * that sends the visitor on to the group's invite link (meta refresh plus a
- * script; the link in the body is the fallback). Crawlers read the tags and
- * do not follow the redirect, so the card shows assets/whatsapp-group.jpeg.
- */
-function serveWhatsappPage(
-  request
-) {
-  const origin =
-    new URL(
-      request.url
-    ).origin;
-
-  const group =
-    escapeHtml(
-      WHATSAPP_GROUP_URL
-    );
-
-  const size =
-    WHATSAPP_PREVIEW_IMAGE_SIZE;
-
-  const html =
-    "<!DOCTYPE html>" +
-    `<html lang="en"><head><meta charset="utf-8">` +
-    `<meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>${escapeHtml(WHATSAPP_PREVIEW_TITLE)}</title>` +
-    `<meta name="description" content="${escapeHtml(WHATSAPP_PREVIEW_DESCRIPTION)}">` +
-    `<meta property="og:type" content="website">` +
-    `<meta property="og:title" content="${escapeHtml(WHATSAPP_PREVIEW_TITLE)}">` +
-    `<meta property="og:description" content="${escapeHtml(WHATSAPP_PREVIEW_DESCRIPTION)}">` +
-    `<meta property="og:site_name" content="${escapeHtml(OG_SITE_NAME)}">` +
-    `<meta property="og:url" content="${escapeHtml(origin + WHATSAPP_GROUP_PATH)}">` +
-    `<meta property="og:image" content="${escapeHtml(origin + WHATSAPP_PREVIEW_IMAGE_PATH)}">` +
-    `<meta property="og:image:width" content="${size}">` +
-    `<meta property="og:image:height" content="${size}">` +
-    `<meta name="twitter:card" content="summary_large_image">` +
-    `<meta name="robots" content="noindex">` +
-    `<meta http-equiv="refresh" content="0; url=${group}">` +
-    `<script>location.replace(${JSON.stringify(WHATSAPP_GROUP_URL).replace(/</g, "\\u003c")});</script>` +
-    `</head><body style="font:16px/1.5 system-ui,sans-serif;text-align:center;padding:48px 24px">` +
-    `<p><a href="${group}">Open the WhatsApp group</a></p>` +
-    `</body></html>`;
-
-  return new Response(
-    html,
-    {
-      status:
-        200,
-
-      headers: {
-        "content-type":
-          "text/html; charset=utf-8",
-
-        "cache-control":
-          "public, max-age=3600"
-      }
-    }
-  );
-}
-
 const workerHandlers = {
 
   async fetch(
@@ -7168,26 +7067,6 @@ const workerHandlers = {
       return serveBasePage(
         request,
         env
-      );
-    }
-
-    /* -----------------------------------------------------
-       WhatsApp group card (needs "/whatsapp" in
-       run_worker_first in wrangler.jsonc)
-    ----------------------------------------------------- */
-
-    if (
-      url.pathname ===
-        WHATSAPP_GROUP_PATH &&
-      (
-        request.method ===
-          "GET" ||
-        request.method ===
-          "HEAD"
-      )
-    ) {
-      return serveWhatsappPage(
-        request
       );
     }
 

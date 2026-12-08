@@ -17,7 +17,7 @@
    #frontFormsButton in css/front-forms.css, which sits one slot further left).
    Layer: 200, like the other two.
 
-   A press-and-hold (about half a second) shares the group's /whatsapp address
+   A press-and-hold (about half a second) shares the group picture and link
    instead of following the link: see js/frontWhatsapp.js.
    ========================================================= */
 

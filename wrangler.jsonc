@@ -82,8 +82,7 @@
    * Worker and bill each one.
    *
    * Only these routes always run the Worker: "/" (the base URL, so the link-preview
-   * tags can be added), "/whatsapp" (the WhatsApp group card, see WHATSAPP_GROUP_URL
-   * in worker.js), "/s/*" (share links) and "/__sky_*" (the Worker's own
+   * tags can be added), "/s/*" (share links) and "/__sky_*" (the Worker's own
    * endpoints). Everything else is served from the asset layer, and an address that
    * matches no file gets 404.html without invoking the Worker. If you add a new
    * Worker route, add its path to run_worker_first as well.
@@ -96,7 +95,7 @@
     "directory": ".",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/", "/whatsapp", "/s/*", "/__sky_*"]
+    "run_worker_first": ["/", "/s/*", "/__sky_*"]
   },
 
   "kv_namespaces": [

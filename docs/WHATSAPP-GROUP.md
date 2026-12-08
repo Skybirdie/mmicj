@@ -4,40 +4,45 @@ Front Page only. Left to right at the bottom right: **Join/Testify**, **WhatsApp
 
 | File | What |
 |---|---|
-| `index.html` | `<a id="frontWhatsappButton">` between the share and join buttons (inside `#frontPage`), plus the stylesheet link |
+| `index.html` | `<a id="frontWhatsappButton">` between the share and join buttons (inside `#frontPage`), plus the stylesheet link and script tag. **Its `href` is the one place the group link lives.** |
 | `css/front-whatsapp.css` | Same size, padding, radius, teal icon colours and hover as `#frontFormsButton`; sits one slot left of Share (66px wide screens, 64px at 700px and narrower) |
 | `css/front-forms.css` | The Join button moved one more slot left (132px / 128px) |
-| `worker.js` | `/whatsapp`: a small page with link-preview (Open Graph) tags that sends visitors to the group |
-| `wrangler.jsonc` | `"/whatsapp"` added to `run_worker_first` |
-| `assets/whatsapp-group.jpeg` | The card image (960 x 960) |
-| `js/frontWhatsapp.js` | Press-and-hold on the button shares the `/whatsapp` link (see below) |
-| `worker-whatsapp.test.mjs` | `cp worker.js worker.mjs && node worker-whatsapp.test.mjs` |
+| `js/frontWhatsapp.js` | Press-and-hold on the button shares the picture and the group link (below) |
+| `assets/whatsapp-group.jpeg` | The picture that is shared |
 | `frontWhatsapp.test.mjs` | `node frontWhatsapp.test.mjs` |
 
-## Two addresses for the same group
+Nothing goes through the Worker: no route, no `run_worker_first` entry.
 
-* The button links **straight to** `https://chat.whatsapp.com/CcAzxSWS02R4AxaLzPSM96` (opens in a new tab; no script, no extra hop).
-* `https://<your domain>/whatsapp` is the address to **share**. Pasted into WhatsApp and similar apps it shows `assets/whatsapp-group.jpeg`; opened by a person it forwards to the group at once. (A chat.whatsapp.com link pasted directly shows WhatsApp's own card, which this app cannot change.)
+## Tap = join. Press and hold = share (mainly for administrators)
 
-## Sharing the group link (hidden gesture, mainly for administrators)
+A normal tap opens the group's invite page in a new tab. **Press and hold the button for about half a second, then let go** to share the group instead. The button swells slightly once the hold has registered.
 
-A normal tap joins the group. **Press and hold the button for about half a second, then let go** to share the app's own `/whatsapp` address instead:
+The share sheet opens with the picture and the message "Join our WhatsApp group" plus the group link. WhatsApp receives that as a photo with the link in its caption (the link is tappable and survives forwarding; it is a photo, not a link-preview card). Fallbacks, in order:
 
-* **Phones / tablets**: opens the native share sheet (title, text, link). Send it to a chat and the card shows `assets/whatsapp-group.jpeg`; forwarding that message keeps the card.
-* **No share sheet** (some desktop browsers): copies the link and shows the same "link copied" picture as the front share button.
-* **Keyboard**: Shift+Enter on the focused button. **Console**: `FrontWhatsapp.share()` / `FrontWhatsapp.url()`.
-* The share opens when the finger is **lifted** (browsers require a finished tap). The button swells slightly once the hold has registered. A hold that is moved away or cancelled shares nothing, and the tap that follows a shared hold is swallowed so it does not also open WhatsApp.
-* The link follows the address the app was opened from, so open the app on the address you want people to see (for example the custom domain) before sharing.
+1. **Picture + link**: browsers that can share files (Android Chrome, iOS Safari 15+, Chrome / Edge / Safari on Windows and Mac).
+2. **Link only**: a share sheet without file support, or the picture could not be loaded.
+3. **Copy the link** and show the "link copied" picture: no share sheet at all (for example Firefox on a computer).
+
+Other ways in: **Shift+Enter** on the focused button, or the console: `FrontWhatsapp.share()` / `FrontWhatsapp.url()`.
+
+How it behaves:
+
+* The share opens when the finger is **lifted** (browsers require a finished tap for the share sheet).
+* The picture is fetched about a quarter of a second into a press, so an ordinary tap never downloads it. If it is not ready at release the share waits up to 1.5 seconds, then falls back to the link alone. It is kept in memory afterwards.
+* A hold that is moved away or cancelled shares nothing. The tap that follows a shared hold is swallowed so it does not also open WhatsApp.
+* The browser's own press-and-hold menu is switched off on this button on touch screens. A mouse right-click still gives the normal menu ("Copy link address" gives the group link).
+* The link is put in the message text, not in a separate link field, because some phones drop the link field when a picture is attached.
 * The public tooltip and screen-reader label are unchanged on purpose. To advertise the gesture, edit `title` / `aria-label` in `index.html`.
-* A chat app builds the card itself when the link is sent, and keeps it for a while. If you change the image or text and the old card still appears, wait, or share `/whatsapp?x=2` by hand (anything after `?` is ignored by the page) to get around the app's saved copy.
 
-## Card image size
-
-Keep it **square (1:1)** and **well under 300 KB**; WhatsApp shows a square image as a small thumbnail, so size is not about sharpness. **600 x 600 JPEG, quality about 82** (roughly 60 to 70 KB) is a good target; 800 x 800 (about 90 to 105 KB) if you want it crisper. After resizing, change `WHATSAPP_PREVIEW_IMAGE_SIZE` in `worker.js` to the new number. `worker-whatsapp.test.mjs` fails if the image is not square, is over 300 KB, or does not match that number.
+If a phone shows the picture but **not the caption** in WhatsApp, that phone's share sheet is dropping the text; the link then has to be pasted by hand.
 
 ## Changing things
 
-* **Group link**: change `WHATSAPP_GROUP_URL` in `worker.js` AND the `href` of `#frontWhatsappButton` in `index.html`.
-* **Card image**: replace `assets/whatsapp-group.jpeg` (same name). If its size is not 960 x 960, update `WHATSAPP_PREVIEW_IMAGE_SIZE`. Chat apps keep their own copy of a preview for a while.
-* **Card title / text**: `WHATSAPP_PREVIEW_TITLE` and `WHATSAPP_PREVIEW_DESCRIPTION` in `worker.js`.
-* **Cost**: `/whatsapp` reads no KV and writes nothing; the image is a static asset (free). Only the small page invokes the Worker, and only when someone opens or previews the shared address.
+* **Group link**: the `href` of `#frontWhatsappButton` in `index.html`. That is all.
+* **Picture**: replace `assets/whatsapp-group.jpeg` (same name). It is sent as a photo and WhatsApp recompresses it, so there is no preview-card size limit any more; a smaller file only means it is ready sooner after the press begins (800 x 800 at quality 85 is about 100 KB). Keep the file name, or change `IMAGE_SRC` and `IMAGE_NAME` in `js/frontWhatsapp.js`.
+* **Message**: `SHARE_TITLE` and `SHARE_TEXT` in `js/frontWhatsapp.js` (the link is added after the text).
+* **Hold time** and the other timings: the constants at the top of `js/frontWhatsapp.js`.
+
+## History
+
+The first version shared a `/whatsapp` address on the app's own domain (a Worker route with link-preview tags that redirected to the group). It was replaced because the redirect was awkward; that route, its `run_worker_first` entry and its test are gone.
