@@ -17,11 +17,26 @@ Nothing goes through the Worker: no route, no `run_worker_first` entry.
 
 A normal tap opens the group's invite page in a new tab. **Press and hold the button for about half a second, then let go** to share the group instead. The button swells slightly once the hold has registered.
 
-The share sheet opens with the picture and the message "Join our WhatsApp group" plus the group link. WhatsApp receives that as a photo with the link in its caption (the link is tappable and survives forwarding; it is a photo, not a link-preview card). Fallbacks, in order:
+The share sheet opens with the picture and this message (the link is the button's own `href`):
 
-1. **Picture + link**: browsers that can share files (Android Chrome, iOS Safari 15+, Chrome / Edge / Safari on Windows and Mac).
-2. **Link only**: a share sheet without file support, or the picture could not be loaded.
-3. **Copy the link** and show the "link copied" picture: no share sheet at all (for example Firefox on a computer).
+```
+Join our WhatsApp Community
+https://chat.whatsapp.com/CcAzxSWS02R4AxaLzPSM96
+
+Genesis 1:2-3
+2 And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.
+3 And God said, Let there be light: and there was light
+
+*...pay it forward by passing it on...*
+```
+
+WhatsApp receives that as a photo with the message as its caption: the link is tappable, the last line shows in **bold** (WhatsApp bolds text between asterisks), and it survives forwarding. It is a photo, not a link-preview card.
+
+Fallbacks, in order:
+
+1. **Picture + message**: browsers that can share files (Android Chrome, iOS Safari 15+, Chrome / Edge / Safari on Windows and Mac).
+2. **Message only** (no picture): a share sheet without file support, or the picture could not be loaded.
+3. **Copy the whole message** and show the "link copied" picture: no share sheet at all (for example Firefox on a computer). Pasted into WhatsApp it keeps the bold.
 
 Other ways in: **Shift+Enter** on the focused button, or the console: `FrontWhatsapp.share()` / `FrontWhatsapp.url()`.
 
@@ -32,7 +47,7 @@ How it behaves:
 * A hold that is moved away or cancelled shares nothing. The tap that follows a shared hold is swallowed so it does not also open WhatsApp.
 * The browser's own press-and-hold menu is switched off on this button on touch screens. A mouse right-click still gives the normal menu ("Copy link address" gives the group link).
 * The link is put in the message text, not in a separate link field, because some phones drop the link field when a picture is attached.
-* The public tooltip and screen-reader label are unchanged on purpose. To advertise the gesture, edit `title` / `aria-label` in `index.html`.
+* The button's tooltip and screen-reader label read "Join our WhatsApp Community" and say nothing about the gesture, on purpose. To advertise it, edit `title` / `aria-label` in `index.html`.
 
 If a phone shows the picture but **not the caption** in WhatsApp, that phone's share sheet is dropping the text; the link then has to be pasted by hand.
 
@@ -46,7 +61,7 @@ If you redo the artwork: keep it 3:2, and keep anything important about 3% in fr
 
 * **Group link**: the `href` of `#frontWhatsappButton` in `index.html`. That is all.
 * **Picture**: replace `assets/whatsapp-group-3x2.jpeg` (keep it **3:2**, see below). It is sent as a photo and WhatsApp recompresses it, so there is no preview-card size limit any more; a smaller file only means it is ready sooner after the press begins (this one is about 175 KB). To use another file name change `IMAGE_SRC` in `js/frontWhatsapp.js` (and use a new name when you replace it, so phones do not keep showing the old cached picture).
-* **Message**: `SHARE_TITLE` and `SHARE_TEXT` in `js/frontWhatsapp.js` (the link is added after the text).
+* **Message**: `SHARE_TITLE` and `SHARE_DESCRIPTION` in `js/frontWhatsapp.js`. The link always goes between them. Wrap text in `*asterisks*` for bold in WhatsApp (other apps, such as Telegram or iMessage, show the asterisks as they are). WhatsApp allows captions up to 1,024 characters; this one is about 350.
 * **Hold time** and the other timings: the constants at the top of `js/frontWhatsapp.js`.
 
 ## History

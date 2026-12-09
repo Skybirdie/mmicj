@@ -93,8 +93,16 @@ function env(opts = {}) {
 
 const touch = (id = 1) => ({ pointerId: id, pointerType: 'touch', isPrimary: true, button: 0, clientX: 100, clientY: 100 });
 const mouse = (id = 1) => ({ pointerId: id, pointerType: 'mouse', isPrimary: true, button: 0, clientX: 100, clientY: 100 });
-const TEXT = 'Join our WhatsApp group';
-const WITH_LINK = TEXT + '\n' + GROUP;
+const TITLE = 'Join our WhatsApp Community';
+const DESC = [
+  'Genesis 1:2-3',
+  '2 And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.',
+  '3 And God said, Let there be light: and there was light',
+  '',
+  '*...pay it forward by passing it on...*'
+].join('\n');
+const msgFor = url => TITLE + '\n' + url + '\n\n' + DESC;
+const MESSAGE = msgFor(GROUP);
 const keys = o => Object.keys(o).sort().join(',');
 
 /* press, wait long enough for the picture to load and the hold to register, release */
@@ -137,8 +145,11 @@ async function holdAndRelease(e, pointer = touch) {
   ok(e.calls.share.length === 1, 'release: the share sheet opens immediately (inside the release)');
   const d = e.calls.share[0];
   ok(d.files && d.files.length === 1 && d.files[0].name === 'whatsapp-group.jpeg' && d.files[0].type === 'image/jpeg', 'release: the picture is attached as whatsapp-group.jpeg (image/jpeg)');
-  ok(d.text === WITH_LINK && d.title === TEXT, 'release: the message text carries the group link');
+  ok(d.text === MESSAGE && d.title === TITLE, 'release: the message is the title, the group link, then the description');
   ok(!('url' in d), 'release: the link is in the text only, not in a separate url field');
+  ok(d.text.indexOf(GROUP) < d.text.indexOf('Genesis 1:2-3') && d.text.indexOf('Genesis 1:2-3') < d.text.indexOf('pay it forward'), 'release: the description comes below the link, in order');
+  ok(d.text.endsWith('\n\n*...pay it forward by passing it on...*') && !d.text.includes('**'), 'release: the closing line is wrapped in single asterisks (bold in WhatsApp) and is last');
+  ok(d.text.includes('2 And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.\n3 And God said, Let there be light: and there was light\n'), 'release: verses 2 and 3 are on their own lines, exactly as written');
   ok(up.defaultPrevented, 'release: pointerup default prevented');
   ok(!e.button.classList.contains('is-armed'), 'release: the cue is cleared');
   const click = e.fire('click');
@@ -162,13 +173,13 @@ async function holdAndRelease(e, pointer = touch) {
   e.advance(1400); await e.flush();
   ok(e.calls.share.length === 0, 'very slow picture: still waiting at 1.4 s');
   e.advance(200); await e.flush();
-  ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].url === GROUP && e.calls.share[0].text === TEXT && e.calls.share[0].title === TEXT, 'very slow picture: after 1.5 s the link alone is shared (title, text, url)');
+  ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].text === MESSAGE && e.calls.share[0].title === TITLE && !('url' in e.calls.share[0]), 'very slow picture: after 1.5 s the same message is shared without the picture');
 }
 { /* picture cannot be loaded: link only, and next time it is tried again */
   for (const fetchMode of ['fail', 'status']) {
     const e = env({ fetchMode });
     await holdAndRelease(e); await e.flush();
-    ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].url === GROUP, `picture ${fetchMode === 'fail' ? 'offline' : 'not found'}: the link alone is shared`);
+    ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].text === MESSAGE, `picture ${fetchMode === 'fail' ? 'offline' : 'not found'}: the message is shared without the picture`);
     e.advance(800);
     const tried = e.calls.fetch.length;
     await holdAndRelease(e); await e.flush();
@@ -183,18 +194,18 @@ async function holdAndRelease(e, pointer = touch) {
 { /* browser cannot share files */
   const e = env({ filesUnsupported: true });
   await holdAndRelease(e); await e.flush();
-  ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].url === GROUP, 'no file sharing: the link alone is shared');
+  ok(e.calls.share.length === 1 && !e.calls.share[0].files && e.calls.share[0].text === MESSAGE, 'no file sharing: the message is shared without the picture');
 }
 { /* browser has no canShare: files are tried, and a failure falls back to the link */
   const e = env({ canShare: false, shareRejects: ['TypeError'] });
   await holdAndRelease(e); await e.flush();
-  ok(e.calls.share.length === 2 && e.calls.share[0].files && !e.calls.share[1].files, 'no canShare, file share fails: falls back to the link alone');
+  ok(e.calls.share.length === 2 && e.calls.share[0].files && !e.calls.share[1].files && e.calls.share[1].text === MESSAGE, 'no canShare, file share fails: falls back to the message alone');
 }
 { /* share sheet refused, then the link share refused too: copy */
   const e = env({ shareRejects: ['NotAllowedError', 'NotAllowedError'] });
   await holdAndRelease(e); await e.flush(); await e.flush();
   ok(e.calls.share.length === 2, 'both shares refused: both were tried (picture, then link)');
-  ok(e.calls.copy.length === 1 && e.calls.copy[0] === GROUP, 'both shares refused: the group link is copied');
+  ok(e.calls.copy.length === 1 && e.calls.copy[0] === MESSAGE, 'both shares refused: the whole message is copied');
   const fb = e.feedbackEls.frontShareCopiedFeedback;
   ok(fb && fb.classList.contains('visible') && fb.src === 'assets/link-copied.gif', 'both shares refused: the link-copied picture is shown');
 }
@@ -206,7 +217,7 @@ async function holdAndRelease(e, pointer = touch) {
 { /* no share sheet at all */
   const e = env({ share: false });
   await holdAndRelease(e); await e.flush(); await e.flush();
-  ok(e.calls.copy.length === 1 && e.calls.copy[0] === GROUP, 'no share sheet: the group link is copied');
+  ok(e.calls.copy.length === 1 && e.calls.copy[0] === MESSAGE, 'no share sheet: the whole message is copied');
   const fb = e.feedbackEls.frontShareCopiedFeedback;
   ok(fb && fb.classList.contains('visible'), 'no share sheet: the link-copied picture is shown');
   e.advance(1200);
@@ -218,7 +229,7 @@ async function holdAndRelease(e, pointer = touch) {
 { /* the link is the button's own href */
   const e = env({ href: 'https://chat.whatsapp.com/SomethingElse123' });
   await holdAndRelease(e);
-  ok(e.calls.share[0].text === TEXT + '\nhttps://chat.whatsapp.com/SomethingElse123', 'the shared link is read from the button href (changed in one place only)');
+  ok(e.calls.share[0].text === msgFor('https://chat.whatsapp.com/SomethingElse123'), 'the shared link is read from the button href (changed in one place only)');
   ok(e.win.FrontWhatsapp.url() === 'https://chat.whatsapp.com/SomethingElse123', 'FrontWhatsapp.url() agrees');
   const bad = env({ href: '#' });
   await holdAndRelease(bad); await bad.flush();
@@ -303,7 +314,7 @@ async function holdAndRelease(e, pointer = touch) {
 
   ok(new RegExp(`id="frontWhatsappButton"[^>]*href="${GROUP}"`, 's').test(index), 'index.html: the button links straight to the group');
   ok(/id="frontWhatsappButton"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/s.test(index), 'index.html: opens in a new tab safely');
-  ok(/id="frontWhatsappButton"[^>]*aria-label="Join our WhatsApp group"[^>]*>\s*<svg/s.test(index), 'index.html: icon only, with an accessible name');
+  ok(/id="frontWhatsappButton"[^>]*aria-label="Join our WhatsApp Community"[^>]*>\s*<svg/s.test(index), 'index.html: icon only, with an accessible name');
   ok(sharePos > 0 && sharePos < waPos && waPos < formsPos, 'index.html: markup sits between the share and join buttons');
   ok(/css\/front-whatsapp\.css\?v=\w+/.test(index), 'index.html: stylesheet is linked');
   ok(/<script src="js\/frontWhatsapp\.js\?v=\w+"><\/script>/.test(index) && index.indexOf('<script src="js/frontWhatsapp.js') > waPos, 'index.html: the script is loaded after the button');

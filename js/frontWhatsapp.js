@@ -17,13 +17,17 @@
    window shows all of it. If you redo the artwork, keep it 3:2 with the
    important parts away from the very edges.
 
+   The text that goes with it: SHARE_TITLE, then the group link, then
+   SHARE_DESCRIPTION (see the constants below; *asterisks* make WhatsApp show
+   bold). Edit them there.
+
    Fallbacks, in this order, each only if the one before is not possible:
-     1. picture + link   (browsers that can share files: Android Chrome,
-                          iOS Safari 15+, Windows / Mac Chrome, Edge, Safari)
-     2. link only        (share sheet without file support, or the picture
-                          could not be loaded)
-     3. copy the link    (no share sheet at all) and show the same "link
-                          copied" picture as the front share button
+     1. picture + message  (browsers that can share files: Android Chrome,
+                            iOS Safari 15+, Windows / Mac Chrome, Edge, Safari)
+     2. message only       (share sheet without file support, or the picture
+                            could not be loaded)
+     3. copy the message   (no share sheet at all) and show the same "link
+                            copied" picture as the front share button
 
    Other ways in: Shift+Enter on the focused button, or from the console
    FrontWhatsapp.share() and FrontWhatsapp.url().
@@ -53,8 +57,16 @@
     const BUTTON_ID      = "frontWhatsappButton";
     const IMAGE_SRC      = "assets/whatsapp-group-3x2.jpeg";   /* 3:2: see the note on the picture shape below */
     const IMAGE_NAME     = "whatsapp-group.jpeg";
-    const SHARE_TITLE    = "Join our WhatsApp group";
-    const SHARE_TEXT     = "Join our WhatsApp group";
+    /* The message: the title, then the group link, then the description. WhatsApp
+       shows *text between asterisks* in bold. Edit freely; keep the link line. */
+    const SHARE_TITLE    = "Join our WhatsApp Community";
+    const SHARE_DESCRIPTION = [
+        "Genesis 1:2-3",
+        "2 And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.",
+        "3 And God said, Let there be light: and there was light",
+        "",
+        "*...pay it forward by passing it on...*"
+    ].join("\n");
 
     const PREFETCH_MS    = 250;     /* into a press, start loading the picture */
     const HOLD_MS        = 550;     /* how long a press must last to count */
@@ -160,8 +172,8 @@
         }
     }
 
-    async function copyAndConfirm(url){
-        if(await copyText(url)) showCopiedFeedback();
+    async function copyAndConfirm(text){
+        if(await copyText(text)) showCopiedFeedback();
     }
 
     /* ---------------------------------------------------------
@@ -177,42 +189,47 @@
     }
 
     /* try each way in turn; closing the share sheet stops everything, any other failure moves on */
-    function runShare(options, url, i){
-        if(i >= options.length){ copyAndConfirm(url); return; }
+    function runShare(options, message, i){
+        if(i >= options.length){ copyAndConfirm(message); return; }
         const data = options[i];
-        if(!canShareData(data)){ runShare(options, url, i + 1); return; }
+        if(!canShareData(data)){ runShare(options, message, i + 1); return; }
         let p;
         try{
             p = navigator.share(data);
         }catch(_){
-            runShare(options, url, i + 1);
+            runShare(options, message, i + 1);
             return;
         }
         if(p && typeof p.then === "function"){
             p.catch(function(err){
                 if(err && err.name === "AbortError") return;
-                runShare(options, url, i + 1);
+                runShare(options, message, i + 1);
             });
         }
+    }
+
+    /* title, then the link, then the description: the same text whether or not the picture goes with it */
+    function buildMessage(url){
+        return SHARE_TITLE + "\n" + url + "\n\n" + SHARE_DESCRIPTION;
     }
 
     function shareGroup(){
         const url = groupUrl();
         if(!url) return;
 
-        const withLink = SHARE_TEXT + "\n" + url;
-        const linkOnly = { title: SHARE_TITLE, text: SHARE_TEXT, url: url };
+        const message  = buildMessage(url);
+        const textOnly = { title: SHARE_TITLE, text: message };
 
         /* the picture is normally ready already, so the share opens inside the release */
         if(imageFile){
-            runShare([{ files: [imageFile], title: SHARE_TITLE, text: withLink }, linkOnly], url, 0);
+            runShare([{ files: [imageFile], title: SHARE_TITLE, text: message }, textOnly], message, 0);
             return;
         }
         pictureForShare().then(function(file){
             const options = [];
-            if(file) options.push({ files: [file], title: SHARE_TITLE, text: withLink });
-            options.push(linkOnly);
-            runShare(options, url, 0);
+            if(file) options.push({ files: [file], title: SHARE_TITLE, text: message });
+            options.push(textOnly);
+            runShare(options, message, 0);
         });
     }
 
