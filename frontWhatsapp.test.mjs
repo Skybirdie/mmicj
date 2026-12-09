@@ -128,7 +128,7 @@ async function holdAndRelease(e, pointer = touch) {
   e.advance(200);
   ok(e.calls.fetch.length === 0, 'hold: the picture is not requested before a quarter of a second');
   e.advance(100); await e.flush();
-  ok(e.calls.fetch.length === 1 && e.calls.fetch[0] === 'assets/whatsapp-group.jpeg', 'hold: the picture is requested a quarter of a second in');
+  ok(e.calls.fetch.length === 1 && e.calls.fetch[0] === 'assets/whatsapp-group-3x2.jpeg', 'hold: the picture is requested a quarter of a second in');
   ok(!e.button.classList.contains('is-armed'), 'hold: not armed before the hold time');
   e.advance(300);
   ok(e.button.classList.contains('is-armed') && e.calls.vibrate === 1, 'hold: armed (cue + buzz) after the hold time');
@@ -307,7 +307,13 @@ async function holdAndRelease(e, pointer = touch) {
   ok(sharePos > 0 && sharePos < waPos && waPos < formsPos, 'index.html: markup sits between the share and join buttons');
   ok(/css\/front-whatsapp\.css\?v=\w+/.test(index), 'index.html: stylesheet is linked');
   ok(/<script src="js\/frontWhatsapp\.js\?v=\w+"><\/script>/.test(index) && index.indexOf('<script src="js/frontWhatsapp.js') > waPos, 'index.html: the script is loaded after the button');
-  ok(fs.existsSync(here('./assets/whatsapp-group.jpeg')), 'assets/whatsapp-group.jpeg exists');
+  const IMG_PATH = here('./assets/whatsapp-group-3x2.jpeg');
+  ok(fs.existsSync(IMG_PATH), 'assets/whatsapp-group-3x2.jpeg exists');
+  ok(new RegExp('IMAGE_SRC\\s*=\\s*"assets/whatsapp-group-3x2\\.jpeg"').test(SRC), 'the script shares that picture');
+  /* width / height of a JPEG, read from its header */
+  const jpegSize = buf => { let i = 2; while (i + 9 < buf.length) { if (buf[i] !== 0xFF) { i++; continue; } const m = buf[i + 1]; if (m === 0xFF) { i++; continue; } if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) }; i += 2 + buf.readUInt16BE(i + 2); } return null; };
+  const dim = fs.existsSync(IMG_PATH) ? jpegSize(fs.readFileSync(IMG_PATH)) : null;
+  ok(!!dim && Math.abs(dim.w / dim.h - 1.5) < 0.01, 'the shared picture is 3:2 (WhatsApp phones show a 3:2 window)', dim ? dim.w + 'x' + dim.h : 'unreadable');
   ok(!/"\/whatsapp"/.test(wr) && !/WHATSAPP_GROUP/.test(worker), 'the Worker has no /whatsapp route any more (nothing goes through it)');
 
   ok(/#frontWhatsappButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 66px\)/.test(waCss) && /right:calc\(clamp\(5px,5vw,15%\) \+ 64px\)/.test(waCss), 'css: whatsapp is one slot left of share (66px / 64px)');

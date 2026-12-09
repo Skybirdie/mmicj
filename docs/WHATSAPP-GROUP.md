@@ -8,7 +8,7 @@ Front Page only. Left to right at the bottom right: **Join/Testify**, **WhatsApp
 | `css/front-whatsapp.css` | Same size, padding, radius, teal icon colours and hover as `#frontFormsButton`; sits one slot left of Share (66px wide screens, 64px at 700px and narrower) |
 | `css/front-forms.css` | The Join button moved one more slot left (132px / 128px) |
 | `js/frontWhatsapp.js` | Press-and-hold on the button shares the picture and the group link (below) |
-| `assets/whatsapp-group.jpeg` | The picture that is shared |
+| `assets/whatsapp-group-3x2.jpeg` | The picture that is shared (3:2, 1500 x 1000). The original square `assets/whatsapp-group.jpeg` is no longer used by the app; keep or delete it |
 | `frontWhatsapp.test.mjs` | `node frontWhatsapp.test.mjs` |
 
 Nothing goes through the Worker: no route, no `run_worker_first` entry.
@@ -36,10 +36,16 @@ How it behaves:
 
 If a phone shows the picture but **not the caption** in WhatsApp, that phone's share sheet is dropping the text; the link then has to be pasted by hand.
 
+## Why the picture is 3:2
+
+Measured from a screenshot of a real phone: in the chat bubble WhatsApp shows a **3:2 landscape window** from the middle of the photo. A square picture therefore lost about 17% off its top and bottom (the INVITATION title and the Site Visit line), while desktop WhatsApp showed it whole. The shared picture is now the invitation, unchanged, centred on a 1500 x 1000 canvas whose sides are filled by extending the artwork's edges, so the phone window shows all of it. Tapping the photo in the chat shows the whole picture on any device.
+
+If you redo the artwork: keep it 3:2, and keep anything important about 3% in from every edge (phones also zoom in very slightly). If a different phone or WhatsApp version still crops it, the next step is a wider canvas such as 16:9.
+
 ## Changing things
 
 * **Group link**: the `href` of `#frontWhatsappButton` in `index.html`. That is all.
-* **Picture**: replace `assets/whatsapp-group.jpeg` (same name). It is sent as a photo and WhatsApp recompresses it, so there is no preview-card size limit any more; a smaller file only means it is ready sooner after the press begins (800 x 800 at quality 85 is about 100 KB). Keep the file name, or change `IMAGE_SRC` and `IMAGE_NAME` in `js/frontWhatsapp.js`.
+* **Picture**: replace `assets/whatsapp-group-3x2.jpeg` (keep it **3:2**, see below). It is sent as a photo and WhatsApp recompresses it, so there is no preview-card size limit any more; a smaller file only means it is ready sooner after the press begins (this one is about 175 KB). To use another file name change `IMAGE_SRC` in `js/frontWhatsapp.js` (and use a new name when you replace it, so phones do not keep showing the old cached picture).
 * **Message**: `SHARE_TITLE` and `SHARE_TEXT` in `js/frontWhatsapp.js` (the link is added after the text).
 * **Hold time** and the other timings: the constants at the top of `js/frontWhatsapp.js`.
 

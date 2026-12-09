@@ -5,9 +5,17 @@
    script does not touch it. This adds one hidden gesture, meant mainly for
    administrators: press and hold the button for about half a second, then let
    go. That opens the phone's share sheet with the group picture
-   (assets/whatsapp-group.jpeg) AND the group link, which WhatsApp receives as
-   a photo with the link in its caption. The link is the button's own href, so
+   (assets/whatsapp-group-3x2.jpeg) AND the group link, which WhatsApp receives
+   as a photo with the link in its caption. The link is the button's own href, so
    there is one place to change it (index.html); nothing goes through the Worker.
+
+   The picture is 3:2 (1500 x 1000) ON PURPOSE. In the chat bubble on a phone,
+   WhatsApp shows a 3:2 landscape window from the middle of the photo, so a
+   square picture loses its top and bottom there (measured on a real phone:
+   about 17% off each) while desktop shows it whole. The invitation sits in the
+   middle of the 3:2 canvas with its edges extended on each side, so the phone
+   window shows all of it. If you redo the artwork, keep it 3:2 with the
+   important parts away from the very edges.
 
    Fallbacks, in this order, each only if the one before is not possible:
      1. picture + link   (browsers that can share files: Android Chrome,
@@ -43,7 +51,7 @@
     "use strict";
 
     const BUTTON_ID      = "frontWhatsappButton";
-    const IMAGE_SRC      = "assets/whatsapp-group.jpeg";
+    const IMAGE_SRC      = "assets/whatsapp-group-3x2.jpeg";   /* 3:2: see the note on the picture shape below */
     const IMAGE_NAME     = "whatsapp-group.jpeg";
     const SHARE_TITLE    = "Join our WhatsApp group";
     const SHARE_TEXT     = "Join our WhatsApp group";
