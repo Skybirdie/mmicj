@@ -1,4 +1,4 @@
-Front Page celebrations (welcome / birthdays / anniversaries) - v2.1.0 (live data)
+Front Page celebrations (welcome / birthdays / anniversaries) - v2.1.1 (live data; phone layout)
 =====================================================================
 (file names keep the "birthday" name; BirthdayParty is still the global)
 
@@ -62,6 +62,20 @@ Where it goes (the page is measured, first layout that really fits wins) - uncha
              centerpiece, stopping 8px left of the share button when it is above the doors.
   3. BUTTON  no room: 60x60 button mirroring #frontShareButton on the left.
   Rows shrink with their space; very long titles/names get an ellipsis rather than overlap.
+
+Phones: the left half is the celebrations' (v2.1.1)
+  Share + WhatsApp + Join/Testify are one row at the right. On phones (<=700px) css/front-page.css sizes
+  them from three variables on #frontPage (--fb-edge 5vw, --fb-gap 4px, --fb-size min(60px, 15vw - 3px)), so
+  the whole group is never wider than 50vw - 1px (buttons are 60px where there is room, about 55px at 390 wide,
+  51px at 360). The script measures where the left-most of the three buttons starts, so the row gets what is left:
+  roughly 160-200px on a phone.
+  - BELOW_MIN_W is 150 (was 190): a row narrower than that falls back to the button, as before.
+  - Narrow tiers (container query): <=299px gif 60; <=219px gif 48 and the row's min-height is 54px; <=199px gif 44,
+    title 11px. From 299px down the title may take two lines ("HAPPY" / "ANNIVERSARY") instead of being cut.
+    Names and the milestone line still get an ellipsis when very long (the tap popup shows them in full).
+  - rowHeightFor(width) is 72 / 60 / 54 to match, and is what decides whether the strip above the doors is tall enough.
+  - If a button is added to or removed from that group, change only --fb-size / the offsets in the three button
+    stylesheets (the script follows by itself).
 
 Text
   White; text-shadow is your 0 2px 3px rgba(0,0,0,.55) plus a faint wide halo (--bp-shadow);

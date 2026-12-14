@@ -66,12 +66,18 @@ const box = (vw, vh, s, waveH, shareLeft, shareAbove) => ({
     center: {left: (vw - s) / 2, right: (vw + s) / 2, top: (vh - s) / 2, bottom: (vh + s) / 2}
 });
 const mode = g => C.chooseMode(g).mode;
+/* left edge of the phone button group (css/front-page.css: edge 5vw, buttons min(60, 15vw - 3), gap 4, three buttons) */
+const groupLeft = w => w - (Math.max(5, w * .05) + 3 * Math.min(60, w * .15 - 3) + 2 * 4);
 ok(mode(box(1440, 900, 675, 90, 1320, false)) === 'side', 'desktop 1440x900 -> beside the centerpiece');
 ok(mode(box(1280, 720, 540, 72, 1160, false)) === 'side', 'laptop 1280x720 -> beside the centerpiece');
 ok(mode(box(1024, 768, 576, 76.8, 904, false)) === 'side', 'landscape tablet 1024x768 -> beside the centerpiece');
 ok(mode(box(844, 390, 292.5, 39, 724, false)) === 'side', 'landscape phone 844x390 -> beside the centerpiece');
-const ph = C.chooseMode(box(390, 844, 327.6, 126.6, 311, true));
-ok(ph.mode === 'below' && ph.right === 87, 'phone 390x844 -> below the centerpiece, stops 8px left of the share button');
+const ph = C.chooseMode(box(390, 844, 327.6, 126.6, groupLeft(390), true));
+ok(ph.mode === 'below' && ph.right === 202, 'phone 390x844 -> below the centerpiece, stops 8px left of the button group (the left half of the screen)');
+for (const [w, h] of [[360, 640], [360, 740], [375, 667], [375, 812], [393, 852], [412, 915], [430, 932]]) {
+    const s = Math.min(h * .75, w * .84), wh = h * .15;
+    ok(mode(box(w, h, s, wh, groupLeft(w), true)) === 'below', `phone ${w}x${h} -> the row fits in the left half, beside the three buttons`);
+}
 ok(mode(box(820, 1180, 672, 118, 700, false)) === 'below', 'portrait tablet 820x1180 -> below the centerpiece');
 ok(mode(box(320, 568, 268.8, 85.2, 244, true)) === 'button', 'short phone 320x568 (strip too thin) -> button');
 ok(mode(box(390, 600, 327.6, 90, 311, true)) === 'button', 'short phone 390x600 -> button');
@@ -83,12 +89,17 @@ ok(side.bottom === 96 && side.right === Math.round(1440 - (382.5 - 18)), 'side r
 let noOverlap = true;
 for (let w = 300; w <= 1920; w += 37) for (let h = 400; h <= 1300; h += 41) {
     const narrow = w <= 700, s = Math.min(h * .75, w * (narrow ? .84 : .82)), wh = h * (narrow ? .15 : .10);
-    const g = box(w, h, s, wh, narrow ? w - Math.max(5, w * .05) - 60 : w - Math.max(60, w * .05) - 60, narrow && true);
+    const g = box(w, h, s, wh, narrow ? groupLeft(w) : w - Math.max(60, w * .05) - 60, narrow && true);
     const r = C.chooseMode(g);
     if (r.mode === 'side' && (w - r.right) > g.center.left) noOverlap = false;
     if (r.mode === 'below') { const rowTop = g.vh - r.bottom - C.rowHeightFor(w - r.right - 10); if (rowTop < g.center.bottom) noOverlap = false; }
 }
 ok(noOverlap, 'no screen size from 300x400 to 1920x1300 puts the row over the centerpiece');
+
+/* the row's height per width matches css/birthday-party.css (72 / 60 px gifs; 54px where the title may take two lines) */
+ok(C.rowHeightFor(360) === 72 && C.rowHeightFor(250) === 60 && C.rowHeightFor(219) === 54 && C.rowHeightFor(150) === 54, 'rowHeightFor: 72 / 60 / 54 by width');
+/* a phone's left half (about 150-200px) is still a usable row; narrower than that is not */
+ok(mode(box(390, 844, 327.6, 126.6, 168, true)) === 'below' && mode(box(390, 844, 327.6, 126.6, 167, true)) === 'button', 'below the centerpiece the row needs 150px (10px inset + 8px gap + 150): 150px -> row, 149px -> button');
 
 /* popup placement */
 const pop = g => C.choosePopup(g).placement;

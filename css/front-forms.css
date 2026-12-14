@@ -14,7 +14,11 @@
    WhatsApp button (css/front-whatsapp.css) sits in the slot between them. So
    it uses the share button's own offsets plus two widths and two small gaps:
      wide      right: clamp(60px,5vw,20%) + 132px    bottom: 0
-     <=700px   right: clamp(5px,5vw,15%)  + 128px    bottom: clamp(110px,20vw,25%)
+     <=700px   right: --fb-edge + 2 x (--fb-size + --fb-gap)   bottom: clamp(110px,20vw,25%)
+   On phones the size, gap and edge are the shared variables defined on
+   #frontPage in css/front-page.css, which keep the three-button group within
+   half of the screen width (60px buttons where there is room, a little
+   smaller on narrow phones).
    (keep these in step with #frontShareButton in css/front-page.css and
    #frontWhatsappButton in css/front-whatsapp.css).
    Layers: button 200 (like the share button), menu 205, form window 310.
@@ -75,8 +79,11 @@
 
 @media (max-width:700px){
     #frontFormsButton{
-        right:calc(clamp(5px,5vw,15%) + 128px);
+        right:calc(var(--fb-edge) + 2 * (var(--fb-size) + var(--fb-gap)));
         bottom:clamp(110px,20vw,25%);
+        width:var(--fb-size);
+        height:var(--fb-size);
+        padding:calc(var(--fb-size) * .133);
     }
 }
 

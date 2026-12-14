@@ -5,8 +5,8 @@ Front Page only. Left to right at the bottom right: **Join/Testify**, **WhatsApp
 | File | What |
 |---|---|
 | `index.html` | `<a id="frontWhatsappButton">` between the share and join buttons (inside `#frontPage`), plus the stylesheet link and script tag. **Its `href` is the one place the group link lives.** |
-| `css/front-whatsapp.css` | Same size, padding, radius, teal icon colours and hover as `#frontFormsButton`; sits one slot left of Share (66px wide screens, 64px at 700px and narrower) |
-| `css/front-forms.css` | The Join button moved one more slot left (132px / 128px) |
+| `css/front-whatsapp.css` | Same size, padding, radius, teal icon colours and hover as `#frontFormsButton`; sits one slot left of Share (66px wide screens; on phones one button width + 4px, from the shared `--fb-*` variables in `css/front-page.css`) |
+| `css/front-forms.css` | The Join button moved one more slot left (132px on wide screens; two button widths + gaps on phones) |
 | `js/frontWhatsapp.js` | Press-and-hold on the button shares the picture and the group link (below) |
 | `assets/whatsapp-group-3x2.jpeg` | The picture that is shared (3:2, 1500 x 1000). The original square `assets/whatsapp-group.jpeg` is no longer used by the app; keep or delete it |
 | `frontWhatsapp.test.mjs` | `node frontWhatsapp.test.mjs` |

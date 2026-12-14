@@ -157,7 +157,7 @@
     const GAP_DOORS      = 6;       /* gap between the row and the bottom doors */
     const GAP_BELOW      = 4;       /* gap between the centerpiece and the row below it */
     const SIDE_MIN_W     = 190;     /* narrowest useful row beside the centerpiece */
-    const BELOW_MIN_W    = 190;     /* narrowest useful row below it */
+    const BELOW_MIN_W    = 150;     /* narrowest useful row below it (a phone's left half is about 140-200px) */
     const SHARE_GAP      = 8;       /* gap between the row and #frontShareButton */
     const POPUP_SIDE_MIN = 260;     /* narrowest popup worth placing beside the centerpiece */
     const POPUP_SIDE_MAX = 400;
@@ -385,16 +385,17 @@
     /* ---- layout ---- */
 
     /* Height of the row for a given width (matches the tiers in
-       css/birthday-party.css: gif 72 / 60 / 48 px). */
+       css/birthday-party.css: gif 72 / 60 px, then 54px for the narrow tiers,
+       where the title may take two lines). */
     function rowHeightFor(width){
-        return width >= 300 ? 72 : width >= 220 ? 60 : 48;
+        return width >= 300 ? 72 : width >= 220 ? 60 : 54;
     }
 
     /* Which layout fits? All numbers are pixels measured on the page:
          vw, vh      the Front Page's size
          center      {left, right, top, bottom} of the centerpiece
          waveTop     top edge of the bottom doors
-         shareLeft   left edge of the left-most of #frontShareButton / #frontFormsButton (or null)
+         shareLeft   left edge of the left-most of #frontShareButton / #frontWhatsappButton / #frontFormsButton (or null)
          shareAbove  true when that button sits above the doors (phones)
        Returns {mode:"side"|"below"|"button", right, bottom}
        (right/bottom = distance from the screen's right / bottom edge). */
@@ -641,11 +642,13 @@
         const waveTop = wave ? wave.top : vh - vh * (narrow ? 0.15 : 0.10);
         const topWave = rectIn(page, "#frontTopWave");
         const topWaveBottom = topWave ? topWave.bottom : vh * (narrow ? 0.15 : 0.10);
-        /* The row stops at the left edge of whichever button is further left: the share button, or the join / testify
-           button that sits just left of it (js/frontForms.js). */
-        const shareBtn = rectIn(page, "#frontShareButton");
-        const formsBtn = rectIn(page, "#frontFormsButton");
-        const share = (shareBtn && formsBtn) ? (formsBtn.left < shareBtn.left ? formsBtn : shareBtn) : (shareBtn || formsBtn);
+        /* The row stops at the left edge of whichever button is furthest left: the share button, the WhatsApp button
+           or the join / testify button (js/frontForms.js). On phones the three together take no more than half of
+           the screen (css/front-page.css), which is what leaves the left half for the row. */
+        const share = ["#frontShareButton", "#frontWhatsappButton", "#frontFormsButton"]
+            .map(sel => rectIn(page, sel))
+            .filter(Boolean)
+            .reduce((far, r) => (!far || r.left < far.left) ? r : far, null);
 
         return {
             vw:vw, vh:vh, center:center, waveTop:waveTop, topWaveBottom:topWaveBottom,

@@ -327,8 +327,29 @@ async function holdAndRelease(e, pointer = touch) {
   ok(!!dim && Math.abs(dim.w / dim.h - 1.5) < 0.01, 'the shared picture is 3:2 (WhatsApp phones show a 3:2 window)', dim ? dim.w + 'x' + dim.h : 'unreadable');
   ok(!/"\/whatsapp"/.test(wr) && !/WHATSAPP_GROUP/.test(worker), 'the Worker has no /whatsapp route any more (nothing goes through it)');
 
-  ok(/#frontWhatsappButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 66px\)/.test(waCss) && /right:calc\(clamp\(5px,5vw,15%\) \+ 64px\)/.test(waCss), 'css: whatsapp is one slot left of share (66px / 64px)');
-  ok(/#frontFormsButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 132px\)/.test(formsCss) && /right:calc\(clamp\(5px,5vw,15%\) \+ 128px\)/.test(formsCss), 'css: join button is one more slot left (132px / 128px)');
+  const pageCss = fs.readFileSync(here('./css/front-page.css'), 'utf8');
+  ok(/#frontWhatsappButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 66px\)/.test(waCss) && /right:calc\(var\(--fb-edge\) \+ var\(--fb-size\) \+ var\(--fb-gap\)\)/.test(waCss), 'css: whatsapp is one slot left of share (66px on wide screens; one size + gap on phones)');
+  ok(/#frontFormsButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 132px\)/.test(formsCss) && /right:calc\(var\(--fb-edge\) \+ 2 \* \(var\(--fb-size\) \+ var\(--fb-gap\)\)\)/.test(formsCss), 'css: join button is one more slot left (132px on wide screens; two sizes + gaps on phones)');
+
+  /* the phone button group: one set of variables, never more than half the screen */
+  const edge = /--fb-edge:(clamp\(5px,5vw,15%\));/.exec(pageCss);
+  const gapM = /--fb-gap:(\d+)px;/.exec(pageCss);
+  const sizeM = /--fb-size:min\((\d+)px,calc\((\d+)vw - (\d+)px\)\);/.exec(pageCss);
+  ok(!!edge && !!gapM && !!sizeM, 'css: front-page.css defines --fb-edge, --fb-gap and --fb-size for phones');
+  ok(/#frontShareButton\{[^}]*right:var\(--fb-edge\)[^}]*width:var\(--fb-size\)[^}]*height:var\(--fb-size\)/s.test(pageCss), 'css: the share button uses the shared edge and size on phones');
+  ok([waCss, formsCss].every(c => /width:var\(--fb-size\);\s*height:var\(--fb-size\);/.test(c)), 'css: the WhatsApp and join buttons use the shared size on phones');
+  if (gapM && sizeM) {
+    const gap = +gapM[1], max = +sizeM[1], vwPct = +sizeM[2], minus = +sizeM[3];
+    let widest = 0, worstAt = 0, tooSmall = 0;
+    for (let w = 320; w <= 700; w++) {
+      const size = Math.min(max, w * vwPct / 100 - minus), edgePx = Math.max(5, w * 0.05);
+      const group = edgePx + 3 * size + 2 * gap;
+      if (group / w > widest) { widest = group / w; worstAt = w; }
+      if (size < 44) tooSmall++;
+    }
+    ok(widest <= 0.5, 'phones 320-700px: the three-button group never takes more than half the screen', (widest * 100).toFixed(1) + '% at ' + worstAt + 'px');
+    ok(tooSmall === 0, 'phones 320-700px: every button stays at least 44px (a comfortable tap target)');
+  }
   ok(['width:60px', 'height:60px', 'padding:8px', 'border-radius:8px', 'color:#5eead4', 'width:78%', 'height:78%'].every(t => waCss.includes(t) && formsCss.includes(t)), 'css: same size, padding, radius, icon size and colours as the join button');
   ok(/bottom:0;/.test(waCss) && /bottom:clamp\(110px,20vw,25%\)/.test(waCss), 'css: same bottom offsets as the others');
   ok(['#d9fff6', '#7ef0dc', '#2fc4b2'].every(c => index.split(c).length - 1 >= 2), 'icon uses the same teal gradient stops as the join icon');

@@ -12,7 +12,11 @@
    Position: the slot between #frontFormsButton (left) and #frontShareButton
    (right); each slot is 60px wide plus a small gap:
      wide      right: clamp(60px,5vw,20%) + 66px     bottom: 0
-     <=700px   right: clamp(5px,5vw,15%)  + 64px     bottom: clamp(110px,20vw,25%)
+     <=700px   right: --fb-edge + (--fb-size + --fb-gap)   bottom: clamp(110px,20vw,25%)
+   On phones the size, gap and edge are the shared variables defined on
+   #frontPage in css/front-page.css, which keep the three-button group within
+   half of the screen width (60px buttons where there is room, a little
+   smaller on narrow phones).
    (keep these in step with #frontShareButton in css/front-page.css and
    #frontFormsButton in css/front-forms.css, which sits one slot further left).
    Layer: 200, like the other two.
@@ -72,8 +76,11 @@
 
 @media (max-width:700px){
     #frontWhatsappButton{
-        right:calc(clamp(5px,5vw,15%) + 64px);
+        right:calc(var(--fb-edge) + var(--fb-size) + var(--fb-gap));
         bottom:clamp(110px,20vw,25%);
+        width:var(--fb-size);
+        height:var(--fb-size);
+        padding:calc(var(--fb-size) * .133);
     }
 }
 

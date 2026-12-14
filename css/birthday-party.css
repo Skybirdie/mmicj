@@ -26,7 +26,14 @@
      <=700px   left:clamp(5px,5vw,15%)    bottom:clamp(110px,20vw,25%)
 
    The row adapts to the width it is given (container query below):
-   smaller gif and text, then a stacked layout.
+   smaller gif and text, a title that may take two lines ("HAPPY" /
+   "ANNIVERSARY") instead of being cut, then a stacked layout.
+
+   ON PHONES the row gets the LEFT HALF of the screen: the three buttons
+   at the right (share, WhatsApp, join/testify) are sized in
+   css/front-page.css so that together they never take more than half of
+   the width, and the script measures where they end. A phone's half is
+   roughly 140-200px, which the tiers below are built for.
    ========================================================= */
 
 #frontBirthdayParty,
@@ -203,18 +210,28 @@
    The selectors repeat #frontBirthdayParty so they outrank the defaults above. */
 @container bp (max-width:299px){
     #frontBirthdayParty .bp-row{--bp-gif:60px;--bp-title:14px;--bp-name:15px;}
-    /* the padding / negative margin keep the title's shadow from being clipped */
+    /* the padding / negative margin keep the title's shadow from being clipped.
+       The title wraps onto a second line when the row is too narrow for it
+       ("HAPPY" / "ANNIVERSARY"); the ellipsis is only the last resort. */
     #frontBirthdayParty .bp-title{
         max-width:calc(100% + 16px);
         margin:-8px;
         padding:8px 8px 13px;
         overflow:hidden;
         text-overflow:ellipsis;
+        white-space:normal;
     }
     #frontBirthdayParty .bp-title::after{left:8px;right:8px;bottom:8px;}
 }
 @container bp (max-width:219px){
-    #frontBirthdayParty .bp-row{--bp-gif:48px;--bp-title:12px;--bp-name:13.5px;gap:8px;}
+    /* min-height holds the row steady whether the title takes one line or two,
+       so the gif does not hop when the kind changes (WELCOME is one line) */
+    #frontBirthdayParty .bp-row{--bp-gif:48px;--bp-title:12px;--bp-name:13.5px;gap:8px;min-height:54px;}
+}
+/* The left half of a phone (about 140-200px): a slightly smaller gif and title. */
+@container bp (max-width:199px){
+    #frontBirthdayParty .bp-row{--bp-gif:44px;--bp-title:11px;--bp-name:13px;gap:6px;}
+    #frontBirthdayParty .bp-title{letter-spacing:.05em;}
 }
 /* Very narrow strip: stack the gif above the text. */
 @container bp (max-width:149px){
@@ -513,6 +530,10 @@
     #frontBirthdayButton{
         left:clamp(5px,5vw,15%);
         bottom:clamp(110px,20vw,25%);
+        /* mirrors #frontShareButton, which shrinks a little on narrow phones (css/front-page.css) */
+        width:var(--fb-size,60px);
+        height:var(--fb-size,60px);
+        padding:calc(var(--fb-size,60px) * .133);
     }
 }
 

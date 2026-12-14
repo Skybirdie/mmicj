@@ -1,0 +1,366 @@
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/BIRTHDAY-PARTY-NOTES.txt proj/BIRTHDAY-PARTY-NOTES.txt
+--- a/BIRTHDAY-PARTY-NOTES.txt	2026-12-14 22:21:42.838471743 +0000
++++ b/BIRTHDAY-PARTY-NOTES.txt	2026-12-14 22:26:04.188080017 +0000
+@@ -1,4 +1,4 @@
+-Front Page celebrations (welcome / birthdays / anniversaries) - v2.1.0 (live data)
++Front Page celebrations (welcome / birthdays / anniversaries) - v2.1.1 (live data; phone layout)
+ =====================================================================
+ (file names keep the "birthday" name; BirthdayParty is still the global)
+ 
+@@ -63,6 +63,20 @@
+   3. BUTTON  no room: 60x60 button mirroring #frontShareButton on the left.
+   Rows shrink with their space; very long titles/names get an ellipsis rather than overlap.
+ 
++Phones: the left half is the celebrations' (v2.1.1)
++  Share + WhatsApp + Join/Testify are one row at the right. On phones (<=700px) css/front-page.css sizes
++  them from three variables on #frontPage (--fb-edge 5vw, --fb-gap 4px, --fb-size min(60px, 15vw - 3px)), so
++  the whole group is never wider than 50vw - 1px (buttons are 60px where there is room, about 55px at 390 wide,
++  51px at 360). The script measures where the left-most of the three buttons starts, so the row gets what is left:
++  roughly 160-200px on a phone.
++  - BELOW_MIN_W is 150 (was 190): a row narrower than that falls back to the button, as before.
++  - Narrow tiers (container query): <=299px gif 60; <=219px gif 48 and the row's min-height is 54px; <=199px gif 44,
++    title 11px. From 299px down the title may take two lines ("HAPPY" / "ANNIVERSARY") instead of being cut.
++    Names and the milestone line still get an ellipsis when very long (the tap popup shows them in full).
++  - rowHeightFor(width) is 72 / 60 / 54 to match, and is what decides whether the strip above the doors is tall enough.
++  - If a button is added to or removed from that group, change only --fb-size / the offsets in the three button
++    stylesheets (the script follows by itself).
++
+ Text
+   White; text-shadow is your 0 2px 3px rgba(0,0,0,.55) plus a faint wide halo (--bp-shadow);
+   white separator under the title; tiny drop-shadow on the gif.
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/birthdayParty.test.mjs proj/birthdayParty.test.mjs
+--- a/birthdayParty.test.mjs	2026-12-14 22:21:42.838457978 +0000
++++ b/birthdayParty.test.mjs	2026-12-14 22:23:51.529800334 +0000
+@@ -66,12 +66,18 @@
+     center: {left: (vw - s) / 2, right: (vw + s) / 2, top: (vh - s) / 2, bottom: (vh + s) / 2}
+ });
+ const mode = g => C.chooseMode(g).mode;
++/* left edge of the phone button group (css/front-page.css: edge 5vw, buttons min(60, 15vw - 3), gap 4, three buttons) */
++const groupLeft = w => w - (Math.max(5, w * .05) + 3 * Math.min(60, w * .15 - 3) + 2 * 4);
+ ok(mode(box(1440, 900, 675, 90, 1320, false)) === 'side', 'desktop 1440x900 -> beside the centerpiece');
+ ok(mode(box(1280, 720, 540, 72, 1160, false)) === 'side', 'laptop 1280x720 -> beside the centerpiece');
+ ok(mode(box(1024, 768, 576, 76.8, 904, false)) === 'side', 'landscape tablet 1024x768 -> beside the centerpiece');
+ ok(mode(box(844, 390, 292.5, 39, 724, false)) === 'side', 'landscape phone 844x390 -> beside the centerpiece');
+-const ph = C.chooseMode(box(390, 844, 327.6, 126.6, 311, true));
+-ok(ph.mode === 'below' && ph.right === 87, 'phone 390x844 -> below the centerpiece, stops 8px left of the share button');
++const ph = C.chooseMode(box(390, 844, 327.6, 126.6, groupLeft(390), true));
++ok(ph.mode === 'below' && ph.right === 202, 'phone 390x844 -> below the centerpiece, stops 8px left of the button group (the left half of the screen)');
++for (const [w, h] of [[360, 640], [360, 740], [375, 667], [375, 812], [393, 852], [412, 915], [430, 932]]) {
++    const s = Math.min(h * .75, w * .84), wh = h * .15;
++    ok(mode(box(w, h, s, wh, groupLeft(w), true)) === 'below', `phone ${w}x${h} -> the row fits in the left half, beside the three buttons`);
++}
+ ok(mode(box(820, 1180, 672, 118, 700, false)) === 'below', 'portrait tablet 820x1180 -> below the centerpiece');
+ ok(mode(box(320, 568, 268.8, 85.2, 244, true)) === 'button', 'short phone 320x568 (strip too thin) -> button');
+ ok(mode(box(390, 600, 327.6, 90, 311, true)) === 'button', 'short phone 390x600 -> button');
+@@ -83,13 +89,18 @@
+ let noOverlap = true;
+ for (let w = 300; w <= 1920; w += 37) for (let h = 400; h <= 1300; h += 41) {
+     const narrow = w <= 700, s = Math.min(h * .75, w * (narrow ? .84 : .82)), wh = h * (narrow ? .15 : .10);
+-    const g = box(w, h, s, wh, narrow ? w - Math.max(5, w * .05) - 60 : w - Math.max(60, w * .05) - 60, narrow && true);
++    const g = box(w, h, s, wh, narrow ? groupLeft(w) : w - Math.max(60, w * .05) - 60, narrow && true);
+     const r = C.chooseMode(g);
+     if (r.mode === 'side' && (w - r.right) > g.center.left) noOverlap = false;
+     if (r.mode === 'below') { const rowTop = g.vh - r.bottom - C.rowHeightFor(w - r.right - 10); if (rowTop < g.center.bottom) noOverlap = false; }
+ }
+ ok(noOverlap, 'no screen size from 300x400 to 1920x1300 puts the row over the centerpiece');
+ 
++/* the row's height per width matches css/birthday-party.css (72 / 60 px gifs; 54px where the title may take two lines) */
++ok(C.rowHeightFor(360) === 72 && C.rowHeightFor(250) === 60 && C.rowHeightFor(219) === 54 && C.rowHeightFor(150) === 54, 'rowHeightFor: 72 / 60 / 54 by width');
++/* a phone's left half (about 150-200px) is still a usable row; narrower than that is not */
++ok(mode(box(390, 844, 327.6, 126.6, 168, true)) === 'below' && mode(box(390, 844, 327.6, 126.6, 167, true)) === 'button', 'below the centerpiece the row needs 150px (10px inset + 8px gap + 150): 150px -> row, 149px -> button');
++
+ /* popup placement */
+ const pop = g => C.choosePopup(g).placement;
+ ok(pop(box(1440, 900, 675, 90)) === 'side', 'wide desktop: popup opens beside the centerpiece');
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/css/birthday-party.css proj/css/birthday-party.css
+--- a/css/birthday-party.css	2026-12-14 22:21:42.844111016 +0000
++++ b/css/birthday-party.css	2026-12-14 22:14:58.097322995 +0000
+@@ -26,7 +26,14 @@
+      <=700px   left:clamp(5px,5vw,15%)    bottom:clamp(110px,20vw,25%)
+ 
+    The row adapts to the width it is given (container query below):
+-   smaller gif and text, then a stacked layout.
++   smaller gif and text, a title that may take two lines ("HAPPY" /
++   "ANNIVERSARY") instead of being cut, then a stacked layout.
++
++   ON PHONES the row gets the LEFT HALF of the screen: the three buttons
++   at the right (share, WhatsApp, join/testify) are sized in
++   css/front-page.css so that together they never take more than half of
++   the width, and the script measures where they end. A phone's half is
++   roughly 140-200px, which the tiers below are built for.
+    ========================================================= */
+ 
+ #frontBirthdayParty,
+@@ -203,18 +210,28 @@
+    The selectors repeat #frontBirthdayParty so they outrank the defaults above. */
+ @container bp (max-width:299px){
+     #frontBirthdayParty .bp-row{--bp-gif:60px;--bp-title:14px;--bp-name:15px;}
+-    /* the padding / negative margin keep the title's shadow from being clipped */
++    /* the padding / negative margin keep the title's shadow from being clipped.
++       The title wraps onto a second line when the row is too narrow for it
++       ("HAPPY" / "ANNIVERSARY"); the ellipsis is only the last resort. */
+     #frontBirthdayParty .bp-title{
+         max-width:calc(100% + 16px);
+         margin:-8px;
+         padding:8px 8px 13px;
+         overflow:hidden;
+         text-overflow:ellipsis;
++        white-space:normal;
+     }
+     #frontBirthdayParty .bp-title::after{left:8px;right:8px;bottom:8px;}
+ }
+ @container bp (max-width:219px){
+-    #frontBirthdayParty .bp-row{--bp-gif:48px;--bp-title:12px;--bp-name:13.5px;gap:8px;}
++    /* min-height holds the row steady whether the title takes one line or two,
++       so the gif does not hop when the kind changes (WELCOME is one line) */
++    #frontBirthdayParty .bp-row{--bp-gif:48px;--bp-title:12px;--bp-name:13.5px;gap:8px;min-height:54px;}
++}
++/* The left half of a phone (about 140-200px): a slightly smaller gif and title. */
++@container bp (max-width:199px){
++    #frontBirthdayParty .bp-row{--bp-gif:44px;--bp-title:11px;--bp-name:13px;gap:6px;}
++    #frontBirthdayParty .bp-title{letter-spacing:.05em;}
+ }
+ /* Very narrow strip: stack the gif above the text. */
+ @container bp (max-width:149px){
+@@ -513,6 +530,10 @@
+     #frontBirthdayButton{
+         left:clamp(5px,5vw,15%);
+         bottom:clamp(110px,20vw,25%);
++        /* mirrors #frontShareButton, which shrinks a little on narrow phones (css/front-page.css) */
++        width:var(--fb-size,60px);
++        height:var(--fb-size,60px);
++        padding:calc(var(--fb-size,60px) * .133);
+     }
+ }
+ 
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/css/front-forms.css proj/css/front-forms.css
+--- a/css/front-forms.css	2026-12-14 22:21:42.844201550 +0000
++++ b/css/front-forms.css	2026-12-14 22:13:54.057465250 +0000
+@@ -14,7 +14,11 @@
+    WhatsApp button (css/front-whatsapp.css) sits in the slot between them. So
+    it uses the share button's own offsets plus two widths and two small gaps:
+      wide      right: clamp(60px,5vw,20%) + 132px    bottom: 0
+-     <=700px   right: clamp(5px,5vw,15%)  + 128px    bottom: clamp(110px,20vw,25%)
++     <=700px   right: --fb-edge + 2 x (--fb-size + --fb-gap)   bottom: clamp(110px,20vw,25%)
++   On phones the size, gap and edge are the shared variables defined on
++   #frontPage in css/front-page.css, which keep the three-button group within
++   half of the screen width (60px buttons where there is room, a little
++   smaller on narrow phones).
+    (keep these in step with #frontShareButton in css/front-page.css and
+    #frontWhatsappButton in css/front-whatsapp.css).
+    Layers: button 200 (like the share button), menu 205, form window 310.
+@@ -75,8 +79,11 @@
+ 
+ @media (max-width:700px){
+     #frontFormsButton{
+-        right:calc(clamp(5px,5vw,15%) + 128px);
++        right:calc(var(--fb-edge) + 2 * (var(--fb-size) + var(--fb-gap)));
+         bottom:clamp(110px,20vw,25%);
++        width:var(--fb-size);
++        height:var(--fb-size);
++        padding:calc(var(--fb-size) * .133);
+     }
+ }
+ 
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/css/front-page.css proj/css/front-page.css
+--- a/css/front-page.css	2026-12-14 22:21:42.844226177 +0000
++++ b/css/front-page.css	2026-12-14 22:13:54.057088118 +0000
+@@ -1019,7 +1019,20 @@
+    Wide screens : 60x60, bottom edge of the screen,
+                   right:clamp(60px,5vw,20%)
+    Narrow (<=700px, the Front Page's own breakpoint):
+-                  right:clamp(5px,5vw,15%), bottom:clamp(110px,20vw,25%)
++                  right:var(--fb-edge), bottom:clamp(110px,20vw,25%)
++
++   THE BUTTON GROUP ON PHONES (share + WhatsApp + join/testify):
++   the three buttons sit in one row at the right and are sized from the
++   variables below, which are the ONE place that decides how much of the
++   screen they take (css/front-whatsapp.css and css/front-forms.css use the
++   same variables for their own offsets). The group never takes more than
++   half of the screen width, so the celebrations row (welcome / birthday /
++   anniversary, css/birthday-party.css) always has the left half:
++       group width = edge + 3 x size + 2 x gap
++                   = 5vw + 3 x (15vw - 3px) + 8px  =  50vw - 1px
++   --fb-size stops at 60px (wide phones, where the group is already under
++   half), so only the narrower phones get slightly smaller buttons
++   (about 55px at 390 wide, 51px at 360). The padding scales with the size.
+    ========================================================= */
+ 
+ #frontShareButton{
+@@ -1079,9 +1092,18 @@
+ }
+ 
+ @media (max-width:700px){
++    #frontPage{
++        --fb-edge:clamp(5px,5vw,15%);          /* share button's distance from the right edge */
++        --fb-gap:4px;                          /* gap between two buttons */
++        --fb-size:min(60px,calc(15vw - 3px));  /* keeps the whole group within half the screen */
++    }
++
+     #frontShareButton{
+-        right:clamp(5px,5vw,15%);
++        right:var(--fb-edge);
+         bottom:clamp(110px,20vw,25%);
++        width:var(--fb-size);
++        height:var(--fb-size);
++        padding:calc(var(--fb-size) * .133);   /* 8px at 60px */
+     }
+ }
+ 
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/css/front-whatsapp.css proj/css/front-whatsapp.css
+--- a/css/front-whatsapp.css	2026-12-14 22:21:42.844248714 +0000
++++ b/css/front-whatsapp.css	2026-12-14 22:13:54.057759380 +0000
+@@ -12,7 +12,11 @@
+    Position: the slot between #frontFormsButton (left) and #frontShareButton
+    (right); each slot is 60px wide plus a small gap:
+      wide      right: clamp(60px,5vw,20%) + 66px     bottom: 0
+-     <=700px   right: clamp(5px,5vw,15%)  + 64px     bottom: clamp(110px,20vw,25%)
++     <=700px   right: --fb-edge + (--fb-size + --fb-gap)   bottom: clamp(110px,20vw,25%)
++   On phones the size, gap and edge are the shared variables defined on
++   #frontPage in css/front-page.css, which keep the three-button group within
++   half of the screen width (60px buttons where there is room, a little
++   smaller on narrow phones).
+    (keep these in step with #frontShareButton in css/front-page.css and
+    #frontFormsButton in css/front-forms.css, which sits one slot further left).
+    Layer: 200, like the other two.
+@@ -72,8 +76,11 @@
+ 
+ @media (max-width:700px){
+     #frontWhatsappButton{
+-        right:calc(clamp(5px,5vw,15%) + 64px);
++        right:calc(var(--fb-edge) + var(--fb-size) + var(--fb-gap));
+         bottom:clamp(110px,20vw,25%);
++        width:var(--fb-size);
++        height:var(--fb-size);
++        padding:calc(var(--fb-size) * .133);
+     }
+ }
+ 
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/docs/WHATSAPP-GROUP.md proj/docs/WHATSAPP-GROUP.md
+--- a/docs/WHATSAPP-GROUP.md	2026-12-14 22:21:42.839256157 +0000
++++ b/docs/WHATSAPP-GROUP.md	2026-12-14 22:25:57.522539999 +0000
+@@ -5,8 +5,8 @@
+ | File | What |
+ |---|---|
+ | `index.html` | `<a id="frontWhatsappButton">` between the share and join buttons (inside `#frontPage`), plus the stylesheet link and script tag. **Its `href` is the one place the group link lives.** |
+-| `css/front-whatsapp.css` | Same size, padding, radius, teal icon colours and hover as `#frontFormsButton`; sits one slot left of Share (66px wide screens, 64px at 700px and narrower) |
+-| `css/front-forms.css` | The Join button moved one more slot left (132px / 128px) |
++| `css/front-whatsapp.css` | Same size, padding, radius, teal icon colours and hover as `#frontFormsButton`; sits one slot left of Share (66px wide screens; on phones one button width + 4px, from the shared `--fb-*` variables in `css/front-page.css`) |
++| `css/front-forms.css` | The Join button moved one more slot left (132px on wide screens; two button widths + gaps on phones) |
+ | `js/frontWhatsapp.js` | Press-and-hold on the button shares the picture and the group link (below) |
+ | `assets/whatsapp-group-3x2.jpeg` | The picture that is shared (3:2, 1500 x 1000). The original square `assets/whatsapp-group.jpeg` is no longer used by the app; keep or delete it |
+ | `frontWhatsapp.test.mjs` | `node frontWhatsapp.test.mjs` |
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/frontWhatsapp.test.mjs proj/frontWhatsapp.test.mjs
+--- a/frontWhatsapp.test.mjs	2026-12-14 22:21:42.839299360 +0000
++++ b/frontWhatsapp.test.mjs	2026-12-14 22:23:51.531109526 +0000
+@@ -327,8 +327,29 @@
+   ok(!!dim && Math.abs(dim.w / dim.h - 1.5) < 0.01, 'the shared picture is 3:2 (WhatsApp phones show a 3:2 window)', dim ? dim.w + 'x' + dim.h : 'unreadable');
+   ok(!/"\/whatsapp"/.test(wr) && !/WHATSAPP_GROUP/.test(worker), 'the Worker has no /whatsapp route any more (nothing goes through it)');
+ 
+-  ok(/#frontWhatsappButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 66px\)/.test(waCss) && /right:calc\(clamp\(5px,5vw,15%\) \+ 64px\)/.test(waCss), 'css: whatsapp is one slot left of share (66px / 64px)');
+-  ok(/#frontFormsButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 132px\)/.test(formsCss) && /right:calc\(clamp\(5px,5vw,15%\) \+ 128px\)/.test(formsCss), 'css: join button is one more slot left (132px / 128px)');
++  const pageCss = fs.readFileSync(here('./css/front-page.css'), 'utf8');
++  ok(/#frontWhatsappButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 66px\)/.test(waCss) && /right:calc\(var\(--fb-edge\) \+ var\(--fb-size\) \+ var\(--fb-gap\)\)/.test(waCss), 'css: whatsapp is one slot left of share (66px on wide screens; one size + gap on phones)');
++  ok(/#frontFormsButton\{[^}]*right:calc\(clamp\(60px,5vw,20%\) \+ 132px\)/.test(formsCss) && /right:calc\(var\(--fb-edge\) \+ 2 \* \(var\(--fb-size\) \+ var\(--fb-gap\)\)\)/.test(formsCss), 'css: join button is one more slot left (132px on wide screens; two sizes + gaps on phones)');
++
++  /* the phone button group: one set of variables, never more than half the screen */
++  const edge = /--fb-edge:(clamp\(5px,5vw,15%\));/.exec(pageCss);
++  const gapM = /--fb-gap:(\d+)px;/.exec(pageCss);
++  const sizeM = /--fb-size:min\((\d+)px,calc\((\d+)vw - (\d+)px\)\);/.exec(pageCss);
++  ok(!!edge && !!gapM && !!sizeM, 'css: front-page.css defines --fb-edge, --fb-gap and --fb-size for phones');
++  ok(/#frontShareButton\{[^}]*right:var\(--fb-edge\)[^}]*width:var\(--fb-size\)[^}]*height:var\(--fb-size\)/s.test(pageCss), 'css: the share button uses the shared edge and size on phones');
++  ok([waCss, formsCss].every(c => /width:var\(--fb-size\);\s*height:var\(--fb-size\);/.test(c)), 'css: the WhatsApp and join buttons use the shared size on phones');
++  if (gapM && sizeM) {
++    const gap = +gapM[1], max = +sizeM[1], vwPct = +sizeM[2], minus = +sizeM[3];
++    let widest = 0, worstAt = 0, tooSmall = 0;
++    for (let w = 320; w <= 700; w++) {
++      const size = Math.min(max, w * vwPct / 100 - minus), edgePx = Math.max(5, w * 0.05);
++      const group = edgePx + 3 * size + 2 * gap;
++      if (group / w > widest) { widest = group / w; worstAt = w; }
++      if (size < 44) tooSmall++;
++    }
++    ok(widest <= 0.5, 'phones 320-700px: the three-button group never takes more than half the screen', (widest * 100).toFixed(1) + '% at ' + worstAt + 'px');
++    ok(tooSmall === 0, 'phones 320-700px: every button stays at least 44px (a comfortable tap target)');
++  }
+   ok(['width:60px', 'height:60px', 'padding:8px', 'border-radius:8px', 'color:#5eead4', 'width:78%', 'height:78%'].every(t => waCss.includes(t) && formsCss.includes(t)), 'css: same size, padding, radius, icon size and colours as the join button');
+   ok(/bottom:0;/.test(waCss) && /bottom:clamp\(110px,20vw,25%\)/.test(waCss), 'css: same bottom offsets as the others');
+   ok(['#d9fff6', '#7ef0dc', '#2fc4b2'].every(c => index.split(c).length - 1 >= 2), 'icon uses the same teal gradient stops as the join icon');
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/index.html proj/index.html
+--- a/index.html	2026-12-14 22:21:42.846948182 +0000
++++ b/index.html	2026-12-14 22:14:58.100699869 +0000
+@@ -74,10 +74,10 @@
+ <link rel="stylesheet" href="css/library.css">
+ <link rel="stylesheet" href="css/video.css?v=1.0.7">
+ <link rel="stylesheet" href="css/slideshow.css?v=1.1.5">
+-<link rel="stylesheet" href="css/front-page.css?v=fs9">
+-<link rel="stylesheet" href="css/birthday-party.css?v=bp5">
+-<link rel="stylesheet" href="css/front-forms.css?v=ff2">
+-<link rel="stylesheet" href="css/front-whatsapp.css?v=wa1">
++<link rel="stylesheet" href="css/front-page.css?v=fs10">
++<link rel="stylesheet" href="css/birthday-party.css?v=bp6">
++<link rel="stylesheet" href="css/front-forms.css?v=ff3">
++<link rel="stylesheet" href="css/front-whatsapp.css?v=wa2">
+ <link rel="stylesheet" href="css/item-share.css?v=is1">
+ <link rel="stylesheet" href="css/share.css?v=sm3">
+ <link rel="stylesheet" href="css/section-menu-current.css?v=smc1">
+@@ -921,7 +921,7 @@
+ <script src="js/frontMediaRenderer.js?v=4.2.4"></script>
+ <script src="js/frontPage.js?v=4.3.2"></script>
+ <script src="js/frontShare.js?v=2.2.0"></script>
+-<script src="js/birthdayParty.js?v=bp7"></script>
++<script src="js/birthdayParty.js?v=bp8"></script>
+ <script src="js/frontForms.js?v=ff1"></script>
+ <script src="js/frontWhatsapp.js?v=wa2"></script>   <!-- press and hold on the WhatsApp button shares the group picture + link; see header of js/frontWhatsapp.js -->
+ <script src="js/releaseNotification.js?v=1.1.0"></script>
+diff -ruN '--exclude=node_modules' '--exclude=__pycache__' proj-orig/js/birthdayParty.js proj/js/birthdayParty.js
+--- a/js/birthdayParty.js	2026-12-14 22:21:42.845911283 +0000
++++ b/js/birthdayParty.js	2026-12-14 22:14:58.098535492 +0000
+@@ -157,7 +157,7 @@
+     const GAP_DOORS      = 6;       /* gap between the row and the bottom doors */
+     const GAP_BELOW      = 4;       /* gap between the centerpiece and the row below it */
+     const SIDE_MIN_W     = 190;     /* narrowest useful row beside the centerpiece */
+-    const BELOW_MIN_W    = 190;     /* narrowest useful row below it */
++    const BELOW_MIN_W    = 150;     /* narrowest useful row below it (a phone's left half is about 140-200px) */
+     const SHARE_GAP      = 8;       /* gap between the row and #frontShareButton */
+     const POPUP_SIDE_MIN = 260;     /* narrowest popup worth placing beside the centerpiece */
+     const POPUP_SIDE_MAX = 400;
+@@ -385,16 +385,17 @@
+     /* ---- layout ---- */
+ 
+     /* Height of the row for a given width (matches the tiers in
+-       css/birthday-party.css: gif 72 / 60 / 48 px). */
++       css/birthday-party.css: gif 72 / 60 px, then 54px for the narrow tiers,
++       where the title may take two lines). */
+     function rowHeightFor(width){
+-        return width >= 300 ? 72 : width >= 220 ? 60 : 48;
++        return width >= 300 ? 72 : width >= 220 ? 60 : 54;
+     }
+ 
+     /* Which layout fits? All numbers are pixels measured on the page:
+          vw, vh      the Front Page's size
+          center      {left, right, top, bottom} of the centerpiece
+          waveTop     top edge of the bottom doors
+-         shareLeft   left edge of the left-most of #frontShareButton / #frontFormsButton (or null)
++         shareLeft   left edge of the left-most of #frontShareButton / #frontWhatsappButton / #frontFormsButton (or null)
+          shareAbove  true when that button sits above the doors (phones)
+        Returns {mode:"side"|"below"|"button", right, bottom}
+        (right/bottom = distance from the screen's right / bottom edge). */
+@@ -641,11 +642,13 @@
+         const waveTop = wave ? wave.top : vh - vh * (narrow ? 0.15 : 0.10);
+         const topWave = rectIn(page, "#frontTopWave");
+         const topWaveBottom = topWave ? topWave.bottom : vh * (narrow ? 0.15 : 0.10);
+-        /* The row stops at the left edge of whichever button is further left: the share button, or the join / testify
+-           button that sits just left of it (js/frontForms.js). */
+-        const shareBtn = rectIn(page, "#frontShareButton");
+-        const formsBtn = rectIn(page, "#frontFormsButton");
+-        const share = (shareBtn && formsBtn) ? (formsBtn.left < shareBtn.left ? formsBtn : shareBtn) : (shareBtn || formsBtn);
++        /* The row stops at the left edge of whichever button is furthest left: the share button, the WhatsApp button
++           or the join / testify button (js/frontForms.js). On phones the three together take no more than half of
++           the screen (css/front-page.css), which is what leaves the left half for the row. */
++        const share = ["#frontShareButton", "#frontWhatsappButton", "#frontFormsButton"]
++            .map(sel => rectIn(page, sel))
++            .filter(Boolean)
++            .reduce((far, r) => (!far || r.left < far.left) ? r : far, null);
+ 
+         return {
+             vw:vw, vh:vh, center:center, waveTop:waveTop, topWaveBottom:topWaveBottom,

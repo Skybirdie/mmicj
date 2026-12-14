@@ -1019,7 +1019,20 @@ html[data-theme="dark"] #frontPage{
    Wide screens : 60x60, bottom edge of the screen,
                   right:clamp(60px,5vw,20%)
    Narrow (<=700px, the Front Page's own breakpoint):
-                  right:clamp(5px,5vw,15%), bottom:clamp(110px,20vw,25%)
+                  right:var(--fb-edge), bottom:clamp(110px,20vw,25%)
+
+   THE BUTTON GROUP ON PHONES (share + WhatsApp + join/testify):
+   the three buttons sit in one row at the right and are sized from the
+   variables below, which are the ONE place that decides how much of the
+   screen they take (css/front-whatsapp.css and css/front-forms.css use the
+   same variables for their own offsets). The group never takes more than
+   half of the screen width, so the celebrations row (welcome / birthday /
+   anniversary, css/birthday-party.css) always has the left half:
+       group width = edge + 3 x size + 2 x gap
+                   = 5vw + 3 x (15vw - 3px) + 8px  =  50vw - 1px
+   --fb-size stops at 60px (wide phones, where the group is already under
+   half), so only the narrower phones get slightly smaller buttons
+   (about 55px at 390 wide, 51px at 360). The padding scales with the size.
    ========================================================= */
 
 #frontShareButton{
@@ -1079,9 +1092,18 @@ html[data-theme="dark"] #frontPage{
 }
 
 @media (max-width:700px){
+    #frontPage{
+        --fb-edge:clamp(5px,5vw,15%);          /* share button's distance from the right edge */
+        --fb-gap:4px;                          /* gap between two buttons */
+        --fb-size:min(60px,calc(15vw - 3px));  /* keeps the whole group within half the screen */
+    }
+
     #frontShareButton{
-        right:clamp(5px,5vw,15%);
+        right:var(--fb-edge);
         bottom:clamp(110px,20vw,25%);
+        width:var(--fb-size);
+        height:var(--fb-size);
+        padding:calc(var(--fb-size) * .133);   /* 8px at 60px */
     }
 }
 
