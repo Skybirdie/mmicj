@@ -1,0 +1,458 @@
+"use strict";
+
+/*
+=========================================================
+ Swipe between sections  (js/swipeSections.js)
+
+ On a touch screen, a single-finger horizontal swipe moves between
+ the top-level sections, in this order:
+
+     Front Page  >  Books  >  Videos  >  Images/Graphics
+
+ Dragging the finger RIGHT-to-LEFT goes to the NEXT section
+ (Front Page -> Books -> Videos -> Images/Graphics); dragging
+ LEFT-to-RIGHT goes back. There is no wrap-around: swiping past
+ either end does nothing. To flip the direction, change DIRECTION.
+
+ It is a pure add-on. It only calls AppSwitcher.show() /
+ AppSwitcher.current() (the same calls the section buttons make),
+ reads a few "is something open?" answers from the viewers, and
+ changes nothing else. It never calls preventDefault(), so scrolling,
+ page turns, panning, pinch zoom and every other gesture behave
+ exactly as before. Remove the <script> tag in index.html and the
+ feature is gone.
+
+ WHEN A SWIPE IS IGNORED (so a stray drag can never close or stop
+ what someone is enjoying; AppSwitcher.show() closes the open item
+ of the section it leaves):
+   - an item is open in the Book Reader, Video viewer or
+     Slideshow viewer (swipe works on the landing / library
+     screens only), or the browser is in fullscreen
+   - a dialog, Settings, a menu or an item-info popover is open
+   - HTML5 media is playing on the Front Page
+   - the touch begins near the left/right screen edge (the browser's
+     own back/forward gesture), inside the Front Page media panel,
+     on a slider / text field / video / canvas / iframe, or inside
+     anything that scrolls sideways or owns its own touch gestures
+     (touch-action:none), such as shelves and the circle grid
+   - more than one finger is used, the movement is mostly vertical,
+     it is too short or too slow, or text is being selected
+   - Share Mode pages (/s/...), which have their own navigation
+
+ Settings -> Navigation -> "Swipe between sections" turns it off.
+ The choice is kept in localStorage under STORAGE_KEY. The row only
+ appears on devices that have a touch screen.
+=========================================================
+*/
+
+window.SwipeSections = (function () {
+
+    const ORDER = ["front", "reader", "video", "slideshow"];
+
+    /* +1: dragging right-to-left moves to the NEXT section (standard
+       swipe convention). Use -1 to reverse both directions. */
+    const DIRECTION = 1;
+
+    const STORAGE_KEY = "mmicj_swipe_sections";
+
+    const EDGE_PX = 24;            /* ignore touches starting this close to a side edge */
+    const MIN_DISTANCE_PX = 80;    /* shortest accepted swipe...                          */
+    const MIN_DISTANCE_FRACTION = 0.22; /* ...or this share of the screen width, if larger */
+    const MAX_DISTANCE_PX = 160;   /* never ask for more than this                        */
+    const MAX_DURATION_MS = 700;   /* slower drags are not swipes                         */
+    const HORIZONTAL_RATIO = 2;    /* sideways travel must be >= 2x the vertical travel   */
+    const VERTICAL_CANCEL_PX = 14; /* clearly scrolling up/down: stop tracking            */
+    const COOLDOWN_MS = 600;       /* no second switch right after one                    */
+
+    /* Touches starting on these never switch sections. Buttons and links are
+       allowed on purpose: the Front Page doors and library cards are large
+       touch targets, and a drag that starts on one never produces a tap. */
+    const IGNORE_START_SELECTOR = [
+        "input", "select", "textarea", "iframe", "video", "audio", "canvas",
+        "[role=\"slider\"]", "[contenteditable=\"true\"]",
+        ".front-media-content", ".front-media-controls",
+        ".skymedia-zoom-container", "#viewerArea", "#viewerBackground"
+    ].join(",");
+
+    /* Open overlays that block swiping (the check for generic modals is
+       [aria-modal="true"] that is actually visible). */
+    const OPEN_OVERLAY_SELECTOR = [
+        ".sr-settings-panel.visible",
+        "#frontMenuPanel.is-open",
+        ".responsive-app-menu.is-open",
+        ".item-info-popover.open"
+    ].join(",");
+
+    const supported =
+        typeof navigator !== "undefined" &&
+        ((navigator.maxTouchPoints || 0) > 0 || "ontouchstart" in window);
+
+    let enabled = true;
+
+    try {
+        enabled = localStorage.getItem(STORAGE_KEY) !== "off";
+    }
+    catch (error) {
+        /* Storage unavailable: stay on. */
+    }
+
+    let tracking = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let lastSwitch = 0;
+
+
+    /*-------------------------------------------------------
+      Pure decisions (unit tested)
+    -------------------------------------------------------*/
+
+    /* Is this movement a horizontal swipe, and which way?
+       Returns +1 (finger moved right-to-left, as DIRECTION=1 wants "next"),
+       -1 (left-to-right, "previous") or 0 (not a swipe). */
+    function decide(dx, dy, ms, width) {
+
+        if (!(ms >= 0) || ms > MAX_DURATION_MS) {
+            return 0;
+        }
+
+        const needed = Math.min(
+            MAX_DISTANCE_PX,
+            Math.max(MIN_DISTANCE_PX, (Number(width) || 0) * MIN_DISTANCE_FRACTION)
+        );
+
+        const ax = Math.abs(dx);
+        const ay = Math.abs(dy);
+
+        if (!(ax >= needed) || ax < HORIZONTAL_RATIO * ay) {
+            return 0;
+        }
+
+        return (dx < 0 ? 1 : -1) * DIRECTION;
+    }
+
+    /* The section id one step from `current`, or null at either end. */
+    function step(current, direction) {
+
+        const at = ORDER.indexOf(current);
+
+        if (at < 0 || !direction) {
+            return null;
+        }
+
+        const next = at + (direction > 0 ? 1 : -1);
+
+        return next >= 0 && next < ORDER.length ? ORDER[next] : null;
+    }
+
+
+    /*-------------------------------------------------------
+      "Is it safe to switch right now?"
+      Anything unexpected counts as NOT safe.
+    -------------------------------------------------------*/
+
+    function isVisible(element) {
+
+        if (!element || element.hidden) {
+            return false;
+        }
+
+        if (!element.getClientRects || element.getClientRects().length === 0) {
+            return false;
+        }
+
+        const style = window.getComputedStyle(element);
+
+        return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) !== 0;
+    }
+
+    function itemIsOpen(section) {
+
+        try {
+
+            if (section === "reader") {
+                return !window.Reader || typeof Reader.isOpen !== "function" || Reader.isOpen() !== false;
+            }
+
+            if (section === "video") {
+                return !window.VideoViewer || typeof VideoViewer.getCurrentVideo !== "function" || !!VideoViewer.getCurrentVideo();
+            }
+
+            if (section === "slideshow") {
+                return !window.SlideshowViewer || typeof SlideshowViewer.getCurrent !== "function" || !!SlideshowViewer.getCurrent();
+            }
+
+            if (section === "front") {
+                /* Front Page media that is audibly playing. (A YouTube iframe cannot be asked.) */
+                return Array.from(document.querySelectorAll("#frontPage audio, #frontPage video"))
+                    .some(media => !media.paused && !media.ended);
+            }
+
+        }
+        catch (error) {
+            return true;
+        }
+
+        return false;
+    }
+
+    function overlayIsOpen() {
+
+        try {
+
+            if (document.querySelector(OPEN_OVERLAY_SELECTOR)) {
+                return true;
+            }
+
+            return Array.from(document.querySelectorAll("[aria-modal=\"true\"]")).some(isVisible);
+
+        }
+        catch (error) {
+            return true;
+        }
+    }
+
+    function selectionActive() {
+
+        try {
+            const selection = window.getSelection && window.getSelection();
+            return !!(selection && !selection.isCollapsed && String(selection).length > 0);
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    function blocked() {
+
+        if (!enabled || !supported) {
+            return true;
+        }
+
+        if (!window.AppSwitcher || typeof AppSwitcher.show !== "function" || typeof AppSwitcher.current !== "function") {
+            return true;
+        }
+
+        try {
+            if (window.ShareManager && typeof ShareManager.isShareMode === "function" && ShareManager.isShareMode()) {
+                return true;
+            }
+        }
+        catch (error) {
+            return true;
+        }
+
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+            return true;
+        }
+
+        if (ORDER.indexOf(AppSwitcher.current()) < 0) {
+            return true;
+        }
+
+        return itemIsOpen(AppSwitcher.current()) || overlayIsOpen();
+    }
+
+    /* May a touch that began on `target` at horizontal position `x` start a swipe? */
+    function mayStartOn(target, x) {
+
+        if (typeof x !== "number" || x < EDGE_PX || x > (window.innerWidth || 0) - EDGE_PX) {
+            return false;
+        }
+
+        let element = target && target.nodeType === 3 ? target.parentElement : target;
+
+        if (!element || typeof element.closest !== "function") {
+            return false;
+        }
+
+        try {
+
+            if (element.closest(IGNORE_START_SELECTOR)) {
+                return false;
+            }
+
+            /* Anything above the touch that scrolls sideways, or owns its own
+               gestures, keeps the touch for itself. */
+            for (; element && element.nodeType === 1; element = element.parentElement) {
+
+                const style = window.getComputedStyle(element);
+
+                if (style.touchAction === "none") {
+                    return false;
+                }
+
+                if (
+                    (style.overflowX === "auto" || style.overflowX === "scroll") &&
+                    element.scrollWidth > element.clientWidth + 1
+                ) {
+                    return false;
+                }
+            }
+
+        }
+        catch (error) {
+            return false;
+        }
+
+        return true;
+    }
+
+
+    /*-------------------------------------------------------
+      Touch handling (all listeners passive: never blocks scrolling)
+    -------------------------------------------------------*/
+
+    function cancel() {
+        tracking = false;
+    }
+
+    function onTouchStart(event) {
+
+        cancel();
+
+        try {
+
+            if (!event.touches || event.touches.length !== 1 || blocked()) {
+                return;
+            }
+
+            const touch = event.touches[0];
+
+            if (!mayStartOn(event.target, touch.clientX)) {
+                return;
+            }
+
+            startX = touch.clientX;
+            startY = touch.clientY;
+            startTime = Date.now();
+            tracking = true;
+
+        }
+        catch (error) {
+            cancel();
+        }
+    }
+
+    function onTouchMove(event) {
+
+        if (!tracking) {
+            return;
+        }
+
+        if (!event.touches || event.touches.length !== 1) {
+            cancel();
+            return;
+        }
+
+        const touch = event.touches[0];
+        const dx = touch.clientX - startX;
+        const dy = touch.clientY - startY;
+
+        /* Clearly an up/down scroll: leave it alone. */
+        if (Math.abs(dy) > VERTICAL_CANCEL_PX && Math.abs(dy) > Math.abs(dx)) {
+            cancel();
+        }
+    }
+
+    function onTouchEnd(event) {
+
+        if (!tracking) {
+            return;
+        }
+
+        cancel();
+
+        try {
+
+            if (!event.changedTouches || event.changedTouches.length !== 1) {
+                return;
+            }
+
+            if (event.touches && event.touches.length > 0) {
+                return;
+            }
+
+            const now = Date.now();
+
+            if (now - lastSwitch < COOLDOWN_MS) {
+                return;
+            }
+
+            const touch = event.changedTouches[0];
+
+            const direction = decide(
+                touch.clientX - startX,
+                touch.clientY - startY,
+                now - startTime,
+                window.innerWidth
+            );
+
+            if (!direction) {
+                return;
+            }
+
+            /* Things may have changed during the drag (an item opened, a dialog appeared). */
+            if (blocked() || selectionActive()) {
+                return;
+            }
+
+            const target = step(AppSwitcher.current(), direction);
+
+            if (!target) {
+                return;
+            }
+
+            lastSwitch = now;
+
+            AppSwitcher.show(target);
+
+        }
+        catch (error) {
+            console.warn("[SwipeSections] Swipe ignored.", error);
+        }
+    }
+
+    if (supported && typeof document !== "undefined") {
+
+        const options = { capture: true, passive: true };
+
+        document.addEventListener("touchstart", onTouchStart, options);
+        document.addEventListener("touchmove", onTouchMove, options);
+        document.addEventListener("touchend", onTouchEnd, options);
+        document.addEventListener("touchcancel", cancel, options);
+    }
+
+
+    /*-------------------------------------------------------
+      Public API
+    -------------------------------------------------------*/
+
+    return {
+
+        supported,
+
+        isEnabled: () => enabled,
+
+        setEnabled(value) {
+
+            enabled = !!value;
+
+            try {
+                localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off");
+            }
+            catch (error) {
+                /* Not fatal: applies until the page is closed. */
+            }
+
+            cancel();
+        },
+
+        /* exposed for js tests */
+        decide,
+        step,
+        ORDER
+
+    };
+
+})();

@@ -54,6 +54,11 @@ window.SettingsPanel=(function(){
                 </label>
               </section>
 
+              <section class="sr-setting-group" id="srSwipeGroup" aria-labelledby="srGroupNavigation" hidden>
+                <h3 class="sr-setting-group-title" id="srGroupNavigation">Navigation</h3>
+                <label class="sr-setting-row"><span>Swipe between sections</span><input id="srSettingSwipe" type="checkbox"></label>
+              </section>
+
               <section class="sr-setting-group" id="srListenGroup" aria-labelledby="srGroupListen">
                 <h3 class="sr-setting-group-title" id="srGroupListen">Text to Speech</h3>
                 <label class="sr-setting-row" id="srSettingListenRow">
@@ -114,6 +119,13 @@ window.SettingsPanel=(function(){
                 MediaManager.setBackgroundPlayback(
                     root.querySelector("#srSettingBackgroundMedia").checked
                 );
+            }
+        };
+
+        /* Swipe between sections (js/swipeSections.js); the row only shows on touch devices */
+        root.querySelector("#srSettingSwipe").onchange=()=>{
+            if(window.SwipeSections){
+                SwipeSections.setEnabled(root.querySelector("#srSettingSwipe").checked);
             }
         };
 
@@ -214,6 +226,10 @@ el.querySelector("#srSettingBackgroundMedia").checked =
     window.MediaManager
         ? MediaManager.getBackgroundPlayback()
         : false;
+
+        const swipeOk=!!(window.SwipeSections&&SwipeSections.supported);
+        el.querySelector("#srSwipeGroup").hidden=!swipeOk;      /* no row on devices without a touch screen */
+        el.querySelector("#srSettingSwipe").checked=swipeOk?SwipeSections.isEnabled():true;
 
         el.querySelector("#srSoundCheckTip").style.display=window.SoundCheck?"":"none";
         el.querySelector("#srSoundCheckButton").style.display=window.SoundCheck?"":"none";       /* no button if the check script did not load */
