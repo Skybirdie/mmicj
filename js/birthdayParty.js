@@ -47,6 +47,9 @@
                 tablets): the row sits in that strip, never over the
                 centerpiece, and stops just left of #frontShareButton
                 when that button is above the doors.
+                When that strip is a little short (a tablet held upright) the row shrinks
+                to fit it (60px or 48px gif), and when it is very thin it becomes ONE line:
+                a small gif and "HAPPY BIRTHDAY . Name" (fitFor / LINE_* below).
      3. BUTTON  neither fits: a button (the kind's icon) the same size as
                 #frontShareButton and its horizontal mirror (left side).
                 It shows for 10 seconds per kind (fade in, fade out);
@@ -159,6 +162,12 @@
     const SIDE_MIN_W     = 190;     /* narrowest useful row beside the centerpiece */
     const BELOW_MIN_W    = 150;     /* narrowest useful row below it (a phone's left half is about 140-200px) */
     const SHARE_GAP      = 8;       /* gap between the row and #frontShareButton */
+    const FIT60_MIN_W    = 220;     /* a row this wide can drop to a 60px gif when the strip is a little short */
+    const FIT48_MIN_W    = 225;     /* ...or to a 48px gif (its title stays on one line from here) */
+    const LINE_MIN_W     = 260;     /* the one-line row (small gif, "TITLE . Name") needs at least this much width */
+    const LINE_H         = 24;      /* ...and this much height: the thinnest strip it is made for */
+    const LINE_GAP_DOORS = 3;       /* it may sit a little closer to the doors */
+    const LINE_GAP_BELOW = 2;       /* ...and to the centerpiece than the taller rows */
     const POPUP_SIDE_MIN = 260;     /* narrowest popup worth placing beside the centerpiece */
     const POPUP_SIDE_MAX = 400;
     const POPUP_SIDE_MIN_H = 300;
@@ -391,6 +400,20 @@
         return width >= 300 ? 72 : width >= 220 ? 60 : 54;
     }
 
+    /* How the row is shrunk to the height of the strip it is given (below the centerpiece). `room` is the free
+       height of that strip. Returns {fit, h}: fit "" = the size its width calls for (rowHeightFor), "60" / "48" =
+       the 60px / 48px gif versions, h = the row's height; or null when none of those fits. (The one-line row,
+       fit "line", is chosen separately in chooseMode because it also changes the gaps.)
+       Why: a tablet held upright (a Fire HD 8 is about 600 x 830 once the browser bars are counted) has plenty of
+       WIDTH beside the buttons but only 20-55px of height between the centerpiece and the doors. */
+    function fitFor(width, room){
+        const natural = rowHeightFor(width);
+        if(room >= natural) return {fit:"", h:natural};
+        if(width >= FIT60_MIN_W && room >= 60) return {fit:"60", h:60};
+        if(width >= FIT48_MIN_W && room >= 48) return {fit:"48", h:48};
+        return null;
+    }
+
     /* Which layout fits? All numbers are pixels measured on the page:
          vw, vh      the Front Page's size
          center      {left, right, top, bottom} of the centerpiece
@@ -414,8 +437,17 @@
             : g.vw - INSET;
         const belowW = rightEdge - INSET;
         const room = (g.waveTop - GAP_DOORS) - (g.center.bottom + GAP_BELOW);
-        if(belowW >= BELOW_MIN_W && room >= rowHeightFor(belowW)){
-            return {mode:"below", right:Math.round(g.vw - rightEdge), bottom:bottom};
+        const fit = belowW >= BELOW_MIN_W ? fitFor(belowW, room) : null;
+        if(fit){
+            return {mode:"below", fit:fit.fit, h:fit.h, right:Math.round(g.vw - rightEdge), bottom:bottom};
+        }
+
+        /* 2b. the strip is too thin for a gif with two lines beside it, but a single line still fits:
+               a small gif and "TITLE . Name" on one line, a little closer to the doors and the centerpiece */
+        const lineRoom = (g.waveTop - LINE_GAP_DOORS) - (g.center.bottom + LINE_GAP_BELOW);
+        if(belowW >= LINE_MIN_W && lineRoom >= LINE_H){
+            return {mode:"below", fit:"line", h:LINE_H, right:Math.round(g.vw - rightEdge),
+                    bottom:Math.round(g.vh - g.waveTop + LINE_GAP_DOORS)};
         }
 
         /* 3. no room: the mirrored button */
@@ -454,7 +486,7 @@
     const CORE = {trinidadToday, acceptTodayFile, cleanNames, cleanEntries, alphabetical, shuffled, plan, gifDeck, manifestFiles,
                   milestoneText, yearsLabel, entryTitle, makeBeats,
                   celebrationsFromMembers, birthdaysToday, resolveDemoMembers,
-                  chooseMode, choosePopup, rowHeightFor,
+                  chooseMode, choosePopup, rowHeightFor, fitFor,
                   NAME_MS, GIF_MS, MIN_PARTY_MS, BUTTON_MS, GAP_MS, LOOPS, WELCOME_DAYS, TYPES, ORDER};
 
     /* ---------------------------------------------------------
@@ -675,6 +707,8 @@
             root.style.right = choice.right + "px";
             root.style.bottom = choice.bottom + "px";
             root.dataset.mode = choice.mode;
+            /* how the row is shrunk to the strip's height (css/birthday-party.css [data-fit]) */
+            if(choice.fit) root.dataset.fit = choice.fit; else delete root.dataset.fit;
         }
         /* the button stands in whenever there is no room for a row */
         p.dom.button.hidden = (p.mode !== "button");

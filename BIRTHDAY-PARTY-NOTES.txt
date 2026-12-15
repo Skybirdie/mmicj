@@ -1,4 +1,4 @@
-Front Page celebrations (welcome / birthdays / anniversaries) - v2.1.1 (live data; phone layout)
+Front Page celebrations (welcome / birthdays / anniversaries) - v2.1.2 (live data; phone + tablet layout)
 =====================================================================
 (file names keep the "birthday" name; BirthdayParty is still the global)
 
@@ -76,6 +76,21 @@ Phones: the left half is the celebrations' (v2.1.1)
   - rowHeightFor(width) is 72 / 60 / 54 to match, and is what decides whether the strip above the doors is tall enough.
   - If a button is added to or removed from that group, change only --fb-size / the offsets in the three button
     stylesheets (the script follows by itself).
+
+Tablets held upright: fitting the strip's HEIGHT (v2.1.2)
+  A Fire HD 8 upright is about 600 x 830-900 CSS px (1280x800 at 1.33, minus the browser bars): lots of width beside
+  the buttons, but only ~20-55px of height between the centerpiece and the doors. Before, anything under 72px
+  (or 54px on narrow rows) dropped to the button. Now, below the centerpiece, the row is fitted to the strip
+  (fitFor / chooseMode in js/birthdayParty.js; css [data-fit] in css/birthday-party.css):
+     strip >= natural height   the size the width calls for (72 / 60 / 54)
+     strip >= 60px, row >= 220 wide   data-fit="60"   60px gif
+     strip >= 48px, row >= 225 wide   data-fit="48"   48px gif, title on one line
+     strip >= ~19px (row >= 260 wide) data-fit="line" ONE line: 24px gif + "HAPPY BIRTHDAY . Name"; sits 3px above
+                                      the doors and 2px below the centerpiece (LINE_GAP_*)
+     otherwise                 the button, as before
+  Phones are unaffected (their half is too narrow for the one-line row; they keep the tiers above).
+  To see what a device gets: its window.innerWidth x innerHeight is all the script needs (strip height is about
+  0.35 x height - 262 on a 600-wide tablet, so 800px tall = 18px: button, 833px = 30px: one line).
 
 Text
   White; text-shadow is your 0 2px 3px rgba(0,0,0,.55) plus a faint wide halo (--bp-shadow);
