@@ -17,7 +17,8 @@
  It is a pure add-on. It only calls AppSwitcher.show() /
  AppSwitcher.current() (the same calls the section buttons make),
  reads a few "is something open?" answers from the viewers, and
- changes nothing else. It never calls preventDefault(), so scrolling,
+ changes nothing else apart from a short slide-in animation of the
+ section that appears (see SLIDE_MS; swipes only, buttons stay instant). It never calls preventDefault(), so scrolling,
  page turns, panning, pinch zoom and every other gesture behave
  exactly as before. Remove the <script> tag in index.html and the
  feature is gone.
@@ -68,6 +69,22 @@ window.SwipeSections = (function () {
     const HORIZONTAL_RATIO = 2;    /* sideways travel must be >= 2x the vertical travel   */
     const VERTICAL_CANCEL_PX = 14; /* clearly scrolling up/down: stop tracking            */
     const COOLDOWN_MS = 600;       /* no second switch right after one                    */
+
+    /* The slide: the section that appears slides in from the side the finger is
+       travelling towards (swipe right-to-left: it arrives from the right) while
+       fading in. Set SLIDE_MS to 0 to switch it off. Only swipes slide; the
+       section buttons still switch instantly, as before. */
+    const SLIDE_MS = 260;
+    const SLIDE_DISTANCE = "22%";
+    const SLIDE_EASING = "cubic-bezier(0.22, 0.8, 0.28, 1)";
+
+    /* The root element of each section (the same ids AppSwitcher uses). */
+    const ROOT_IDS = {
+        front: "frontPage",
+        reader: "app",
+        video: "videoSection",
+        slideshow: "slideshowSection"
+    };
 
     /* Touches starting on these never switch sections. Buttons and links are
        allowed on purpose: the Front Page doors and library cards are large
@@ -341,6 +358,45 @@ window.SwipeSections = (function () {
     }
 
 
+    /* Slide the section that has just appeared in from the side. `dx` is the way the
+       finger moved (negative = leftwards, so the new section arrives from the right).
+       Purely visual: it only animates a transform and opacity on the section's root,
+       and nothing depends on it, so any failure just means no slide. */
+    function slideIn(sectionId, dx) {
+
+        try {
+
+            if (!(SLIDE_MS > 0)) {
+                return;
+            }
+
+            if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                return;
+            }
+
+            const root = document.getElementById(ROOT_IDS[sectionId]);
+
+            if (!root || typeof root.animate !== "function") {
+                return;
+            }
+
+            const from = (dx < 0 ? "" : "-") + SLIDE_DISTANCE;
+
+            root.animate(
+                [
+                    { transform: "translateX(" + from + ")", opacity: 0.35 },
+                    { transform: "translateX(0)", opacity: 1 }
+                ],
+                { duration: SLIDE_MS, easing: SLIDE_EASING }
+            );
+
+        }
+        catch (error) {
+            /* No slide is not a problem. */
+        }
+    }
+
+
     /*-------------------------------------------------------
       Touch handling (all listeners passive: never blocks scrolling)
     -------------------------------------------------------*/
@@ -453,6 +509,11 @@ window.SwipeSections = (function () {
             lastSwitch = now;
 
             AppSwitcher.show(target);
+
+            /* Start the slide on the next frame, AFTER the one AppSwitcher.show() queued
+               (it re-measures the new section there), so that measurement is taken
+               before anything is moved and the new section is never seen un-slid. */
+            requestAnimationFrame(() => slideIn(target, dx));
 
         }
         catch (error) {

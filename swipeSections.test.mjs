@@ -10,7 +10,7 @@ const SW=rd('./js/swipeSections.js'),SET=rd('./js/settingsPanel.js'),INDEX=rd('.
 let fails=0;const ok=(c,m)=>{if(!c){console.log('FAIL',m);fails++}else console.log('ok  ',m)};
 
 /* ---------- wiring ---------- */
-ok(/js\/appSwitcher\.js\?v=1\.1\.3"><\/script>\s*<script src="js\/swipeSections\.js\?v=1\.0\.1"/.test(INDEX),'index.html loads swipeSections.js right after appSwitcher.js');
+ok(/js\/appSwitcher\.js\?v=1\.1\.3"><\/script>\s*<script src="js\/swipeSections\.js\?v=1\.1\.0"/.test(INDEX),'index.html loads swipeSections.js right after appSwitcher.js');
 ok(/js\/settingsPanel\.js\?v=1\.1\.0/.test(INDEX),'settingsPanel.js version bumped (browsers fetch the new copy)');
 ok(/id="srSwipeGroup"[^>]*hidden>[\s\S]{0,200}Navigation[\s\S]{0,200}id="srSettingSwipe" type="checkbox"/.test(SET),'Settings has a Navigation group with a "Swipe between sections" checkbox, hidden until swipe is supported');
 ok(/SwipeSections\.setEnabled\(root\.querySelector\("#srSettingSwipe"\)\.checked\)/.test(SET),'the checkbox switches the feature on and off');
@@ -18,6 +18,11 @@ ok(/SwipeSections\.supported/.test(SET)&&/#srSwipeGroup"\)\.hidden=!swipeOk/.tes
 const ignoreBlock=(SW.match(/IGNORE_START_SELECTOR = \[([\s\S]*?)\]\.join\(","\)/)||[])[1]||'';
 ok(ignoreBlock.includes('.front-media-content')&&!/viewer(Area|Background)/.test(ignoreBlock),'the Books landing (drawn inside #viewerArea / #viewerBackground) is not an ignored start area');
 ok(/READER_SURFACE_IDS = \["viewerBackground", "viewerArea"\]/.test(SW),'only those two ids are exempt from the touch-action:none rule');
+ok(/<img src="assets\/books-hero\.gif" alt="" class="viewerLibraryLogo" onerror="this\.onerror=null;this\.src='assets\/logo\.png'">/.test(INDEX),'Books landing hero (#viewerLibrary .viewerLibraryLogo) uses assets/books-hero.gif, falling back to the logo if the file is missing');
+ok(/<img src="assets\/videos-hero\.gif" alt="" class="video-landing-hero-logo" onerror="this\.onerror=null;this\.src='assets\/logo\.png'">/.test(INDEX),'Videos landing hero (#videoLanding .video-landing-hero-logo) uses assets/videos-hero.gif, falling back to the logo');
+ok(/<img src="assets\/imagesGraphics-hero\.gif" alt="" class="slideshow-landing-logo" onerror="this\.onerror=null;this\.src='assets\/logo\.png'">/.test(INDEX),'Images/Graphics landing hero (#slideshowLanding .slideshow-landing-logo) uses assets/imagesGraphics-hero.gif, falling back to the logo');
+ok(!/swipe|animate/i.test(SWITCH),'appSwitcher.js knows nothing about swiping or the slide (buttons stay instant)');
+ok(/const SLIDE_MS = 260;/.test(SW)&&/requestAnimationFrame\(\(\) => slideIn\(target, dx\)\)/.test(SW),'the slide starts on a later frame than AppSwitcher.show() queued');
 ok(!/preventDefault|stopPropagation|stopImmediatePropagation/.test(SW.replace(/\/\*[\s\S]*?\*\//g,'')),'the module never calls preventDefault / stopPropagation (all other gestures behave as before)');
 ok((SW.match(/passive: true/g)||[]).length===1&&/capture: true, passive: true/.test(SW),'every touch listener is passive');
 ok(!/fetch\(|sendBeacon|XMLHttpRequest|analytics/.test(SW),'no network or analytics calls');
@@ -53,7 +58,15 @@ function makeEnv(o){
     querySelectorAll:sel=>sel.includes('aria-modal')?env.modals:sel.includes('#frontPage audio')?env.frontMedia:[],
     get fullscreenElement(){return env.fullscreen}
   };
-  sb.AppSwitcher={show:id=>{env.shows.push(id);env.state.current=id},current:()=>env.state.current};
+  env.log=[];env.raf=[];env.reduced=false;env.roots={};
+  for(const [sec,id] of Object.entries({front:'frontPage',reader:'app',video:'videoSection',slideshow:'slideshowSection'})){
+    env.roots[id]={calls:[],animate(k,opt){if(env.animateThrows)throw new Error('boom');this.calls.push({k,opt})}};
+  }
+  sb.requestAnimationFrame=f=>{env.log.push('raf');env.raf.push(f)};
+  env.flush=()=>{const l=env.raf.splice(0);l.forEach(f=>f())};
+  sb.matchMedia=q=>({matches:env.reduced});
+  sb.document.getElementById=id=>env.roots[id]||null;
+  sb.AppSwitcher={show:id=>{env.log.push('show:'+id);env.shows.push(id);env.state.current=id},current:()=>env.state.current};
   env.reader={open:false};env.video={cur:null};env.slide={cur:null};
   sb.Reader={isOpen:()=>env.reader.open};
   sb.VideoViewer={getCurrentVideo:()=>env.video.cur};
@@ -205,6 +218,33 @@ never('too slow a drag: ignored',{},{ms:1200});
   e.advance(100);
   fire(e,'touchend',{target:el(),touches:[],changedTouches:[{clientX:100,clientY:400}]});
   ok(e.shows.length===0,'a cancelled touch never switches');
+}
+
+/* ---------- the slide ---------- */
+{
+  const e=makeEnv();swipe(e,{});
+  ok(JSON.stringify(e.log)==='["show:reader","raf"]','the slide is scheduled after the section switch, on a later frame (so show()\'s own re-measure runs first)');
+  ok(e.roots.app.calls.length===0,'nothing moves before that frame');
+  e.flush();
+  const c=e.roots.app.calls;
+  ok(c.length===1&&c[0].opt.duration===260,'the Books section (#app) is animated once, for 260ms');
+  ok(c[0].k[0].transform==='translateX(22%)'&&c[0].k[1].transform==='translateX(0)'&&c[0].k[0].opacity<1&&c[0].k[1].opacity===1,'right-to-left swipe: the new section slides in from the right, fading in');
+  ok(e.roots.frontPage.calls.length===0,'the section that was left is not animated');
+  gone(e);swipe(e,{x0:100,x1:300});e.flush();
+  ok(e.roots.frontPage.calls.length===1&&e.roots.frontPage.calls[0].k[0].transform==='translateX(-22%)','left-to-right swipe: the Front Page slides in from the left');
+  const f=makeEnv();swipe(f,{});gone(f);swipe(f,{});gone(f);swipe(f,{});f.flush();
+  ok(f.roots.videoSection.calls.length===1&&f.roots.slideshowSection.calls.length===1,'each section that appears gets its own slide (Videos, Images/Graphics)');
+}
+{
+  const e=makeEnv();e.reduced=true;swipe(e,{});e.flush();
+  ok(e.shows.length===1&&e.roots.app.calls.length===0,'"reduce motion" on the device: the section changes with no slide');
+  const e2=makeEnv();e2.animateThrows=true;swipe(e2,{});
+  let threw=false;try{e2.flush()}catch(x){threw=true}
+  ok(e2.shows.length===1&&!threw,'if the animation fails, the section still changed and nothing throws');
+  const e3=makeEnv();delete e3.roots.app;swipe(e3,{});let t3=false;try{e3.flush()}catch(x){t3=true}
+  ok(e3.shows.length===1&&!t3,'a missing section element: no slide, no error');
+  const e4=makeEnv();e4.sb.document.fullscreenElement;e4.fullscreen={};swipe(e4,{});
+  ok(e4.log.length===0&&e4.raf.length===0,'a swipe that is ignored schedules nothing');
 }
 
 /* ---------- on/off ---------- */
