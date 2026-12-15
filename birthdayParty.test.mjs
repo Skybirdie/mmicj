@@ -79,9 +79,10 @@ for (const [w, h] of [[360, 640], [360, 740], [375, 667], [375, 812], [393, 852]
     ok(mode(box(w, h, s, wh, groupLeft(w), true)) === 'below', `phone ${w}x${h} -> the row fits in the left half, beside the three buttons`);
 }
 ok(mode(box(820, 1180, 672, 118, 700, false)) === 'below', 'portrait tablet 820x1180 -> below the centerpiece');
-ok(mode(box(320, 568, 268.8, 85.2, 244, true)) === 'button', 'short phone 320x568 (strip too thin) -> button');
-ok(mode(box(390, 600, 327.6, 90, 311, true)) === 'button', 'short phone 390x600 -> button');
-ok(mode(box(800, 900, 656, 90, 680, false)) === 'button', 'near-square window 800x900 -> button');
+ok(mode(box(320, 568, 268.8, 85.2, groupLeft(320), true)) === 'button', 'short phone 320x568 (strip too thin) -> button');
+ok(mode(box(390, 600, 327.6, 90, groupLeft(390), true)) === 'button', 'short phone 390x600 (strip too thin, left half too narrow for one line) -> button');
+{ const sq = C.chooseMode(box(800, 900, 656, 90, 680, false));
+  ok(sq.mode === 'below' && sq.fit === 'line', 'near-square window 800x900 (22px strip) -> the one-line row, no longer the button'); }
 ok(mode(box(667, 375, 281, 56.3, 574, true)) === 'button', 'small landscape phone 667x375 -> button');
 const side = C.chooseMode(box(1440, 900, 675, 90, 1320, false));
 ok(side.bottom === 96 && side.right === Math.round(1440 - (382.5 - 18)), 'side row: 6px above the doors, 18px left of the centerpiece');
@@ -92,12 +93,40 @@ for (let w = 300; w <= 1920; w += 37) for (let h = 400; h <= 1300; h += 41) {
     const g = box(w, h, s, wh, narrow ? groupLeft(w) : w - Math.max(60, w * .05) - 60, narrow && true);
     const r = C.chooseMode(g);
     if (r.mode === 'side' && (w - r.right) > g.center.left) noOverlap = false;
-    if (r.mode === 'below') { const rowTop = g.vh - r.bottom - C.rowHeightFor(w - r.right - 10); if (rowTop < g.center.bottom) noOverlap = false; }
+    if (r.mode === 'below') { const rowTop = g.vh - r.bottom - r.h; if (rowTop < g.center.bottom) noOverlap = false; if (r.bottom < g.vh - g.waveTop) noOverlap = false; }
 }
 ok(noOverlap, 'no screen size from 300x400 to 1920x1300 puts the row over the centerpiece');
 
 /* the row's height per width matches css/birthday-party.css (72 / 60 px gifs; 54px where the title may take two lines) */
 ok(C.rowHeightFor(360) === 72 && C.rowHeightFor(250) === 60 && C.rowHeightFor(219) === 54 && C.rowHeightFor(150) === 54, 'rowHeightFor: 72 / 60 / 54 by width');
+/* a tablet held upright (Fire HD 8: about 600 wide, 800-960 tall once the browser bars are counted): plenty of
+   width beside the buttons, very little height between the centerpiece and the doors */
+const fire = (h, s) => C.chooseMode(box(600, h, 504, h * .15, groupLeft(600), true));
+ok(fire(962).mode === 'below' && fire(962).fit === '' && fire(962).h === 72, 'tablet 600x962 (75px strip) -> the full 72px row');
+ok(fire(900).mode === 'below' && fire(900).fit === '48' && fire(900).h === 48, 'tablet 600x900 (53px strip) -> the 48px row');
+ok(fire(860).mode === 'below' && fire(860).fit === 'line' && fire(860).h === 24, 'tablet 600x860 (39px strip) -> the one-line row');
+ok(fire(833).mode === 'below' && fire(833).fit === 'line', 'tablet 600x833 (30px strip) -> the one-line row');
+ok(fire(790).mode === 'button', 'tablet 600x790 (too thin even for one line) -> button');
+const t533 = C.chooseMode(box(533, 853, 448, 853 * .15, groupLeft(533), true));
+ok(t533.mode === 'below' && t533.fit === '60' && t533.h === 60, 'tablet 533x853 (65px strip, 300px wide) -> the 60px row instead of the button');
+ok(fire(833).bottom === Math.round(833 - (833 - 833 * .15) + 3), 'the one-line row sits 3px above the doors');
+/* fitFor: the width decides how the row looks, the strip's height how much of it is kept */
+const F = C.fitFor;
+ok(F(364, 75).fit === '' && F(364, 75).h === 72 && F(364, 65).fit === '60' && F(364, 53).fit === '48' && F(364, 47) === null, 'fitFor on a wide row: 72 -> 60 -> 48 -> none as the strip gets thinner');
+ok(F(300, 65).fit === '60' && F(250, 59).fit === '48' && F(230, 55).fit === '48', 'fitFor: 60px needs a 60px strip, 48px needs 48px');
+ok(F(200, 53) === null && F(222, 55) === null && F(200, 54).h === 54, 'fitFor: a narrow row keeps its two-line title and its 54px height, or nothing');
+/* the row never sits over the centerpiece, the buttons or the doors, in any layout, at any size */
+let fitOverlap = true;
+for (let w = 320; w <= 700; w += 11) for (let h = 480; h <= 1100; h += 13) {
+    const s = Math.min(h * .75, w * .84), wh = h * .15, g = box(w, h, s, wh, groupLeft(w), true), r = C.chooseMode(g);
+    if (r.mode === 'below') {
+        if (g.vh - r.bottom - r.h < g.center.bottom) fitOverlap = false;                     /* top of the row clears the centerpiece */
+        if (r.bottom < g.vh - g.waveTop) fitOverlap = false;                                 /* bottom of the row is above the doors */
+        if (w - r.right > g.shareLeft) fitOverlap = false;                                   /* right end stops left of the buttons */
+    }
+}
+ok(fitOverlap, 'portrait 320-700 x 480-1100: every row (full, shrunk or one-line) clears the centerpiece, the doors and the buttons');
+
 /* a phone's left half (about 150-200px) is still a usable row; narrower than that is not */
 ok(mode(box(390, 844, 327.6, 126.6, 168, true)) === 'below' && mode(box(390, 844, 327.6, 126.6, 167, true)) === 'button', 'below the centerpiece the row needs 150px (10px inset + 8px gap + 150): 150px -> row, 149px -> button');
 
