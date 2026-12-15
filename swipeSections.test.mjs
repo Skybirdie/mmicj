@@ -10,11 +10,14 @@ const SW=rd('./js/swipeSections.js'),SET=rd('./js/settingsPanel.js'),INDEX=rd('.
 let fails=0;const ok=(c,m)=>{if(!c){console.log('FAIL',m);fails++}else console.log('ok  ',m)};
 
 /* ---------- wiring ---------- */
-ok(/js\/appSwitcher\.js\?v=1\.1\.3"><\/script>\s*<script src="js\/swipeSections\.js\?v=1\.0\.0"/.test(INDEX),'index.html loads swipeSections.js right after appSwitcher.js');
+ok(/js\/appSwitcher\.js\?v=1\.1\.3"><\/script>\s*<script src="js\/swipeSections\.js\?v=1\.0\.1"/.test(INDEX),'index.html loads swipeSections.js right after appSwitcher.js');
 ok(/js\/settingsPanel\.js\?v=1\.1\.0/.test(INDEX),'settingsPanel.js version bumped (browsers fetch the new copy)');
 ok(/id="srSwipeGroup"[^>]*hidden>[\s\S]{0,200}Navigation[\s\S]{0,200}id="srSettingSwipe" type="checkbox"/.test(SET),'Settings has a Navigation group with a "Swipe between sections" checkbox, hidden until swipe is supported');
 ok(/SwipeSections\.setEnabled\(root\.querySelector\("#srSettingSwipe"\)\.checked\)/.test(SET),'the checkbox switches the feature on and off');
 ok(/SwipeSections\.supported/.test(SET)&&/#srSwipeGroup"\)\.hidden=!swipeOk/.test(SET),'the group only shows on devices with a touch screen');
+const ignoreBlock=(SW.match(/IGNORE_START_SELECTOR = \[([\s\S]*?)\]\.join\(","\)/)||[])[1]||'';
+ok(ignoreBlock.includes('.front-media-content')&&!/viewer(Area|Background)/.test(ignoreBlock),'the Books landing (drawn inside #viewerArea / #viewerBackground) is not an ignored start area');
+ok(/READER_SURFACE_IDS = \["viewerBackground", "viewerArea"\]/.test(SW),'only those two ids are exempt from the touch-action:none rule');
 ok(!/preventDefault|stopPropagation|stopImmediatePropagation/.test(SW.replace(/\/\*[\s\S]*?\*\//g,'')),'the module never calls preventDefault / stopPropagation (all other gestures behave as before)');
 ok((SW.match(/passive: true/g)||[]).length===1&&/capture: true, passive: true/.test(SW),'every touch listener is passive');
 ok(!/fetch\(|sendBeacon|XMLHttpRequest|analytics/.test(SW),'no network or analytics calls');
@@ -60,7 +63,7 @@ function makeEnv(o){
   env.api=sb.SwipeSections;
   return env;
 }
-const el=(o)=>{o=o||{};const e={nodeType:1,parentElement:o.parent||null,scrollWidth:o.sw||0,clientWidth:o.cw||0,style:o.style||{},hidden:false,
+const el=(o)=>{o=o||{};const e={nodeType:1,id:o.id||'',parentElement:o.parent||null,scrollWidth:o.sw||0,clientWidth:o.cw||0,scrollLeft:o.sl||0,style:o.style||{},hidden:false,
   getClientRects:()=>[1],closest:()=>o.ignored?e:null};return e};
 const fire=(env,t,ev)=>{(env.L[t]||[]).forEach(x=>x.f(ev))};
 /* one finger: drags from (x0,y0) to (x1,y1) taking ms */
@@ -149,10 +152,36 @@ never('a viewer that is missing counts as open (fail closed)',{state:'video',app
 never('touch begins at the left screen edge (browser back gesture): ignored',{},{x0:10,x1:200});
 never('touch begins at the right screen edge: ignored',{},{x0:385,x1:100});
 never('touch begins on a slider / text field / video / media panel: ignored',{target:el({ignored:true})});
-never('touch begins inside a sideways-scrolling shelf: ignored',{target:el({parent:el({style:{overflowX:'auto'},sw:900,cw:390})})});
+const shelf=o=>el({parent:el(Object.assign({style:{overflowX:'auto'},sw:900,cw:390},o))});
+never('touch begins on a shelf that is mid-scroll: ignored (the shelf wins, either direction)',{target:shelf({sl:200})});
+never('touch begins on a shelf at its start, swiping the way the shelf scrolls: ignored',{target:shelf({sl:0})});          /* finger right-to-left */
+never('touch begins on a shelf at its end, swiping the way the shelf scrolls back: ignored',{target:shelf({sl:510})},{x0:100,x1:300});
 {
-  const e=makeEnv();swipe(e,{target:el({parent:el({style:{overflowX:'auto'},sw:390,cw:390})})});
-  ok(e.shows.length===1,'an overflow:auto box with nothing to scroll sideways does not block swiping');
+  const e=makeEnv();e.state.current='reader';swipe(e,{target:shelf({sl:0}),x0:100,x1:300});
+  ok(JSON.stringify(e.shows)==='["front"]','a shelf already at its start: swiping back (left-to-right) moves to the previous section');
+  const e2=makeEnv();e2.state.current='reader';swipe(e2,{target:shelf({sl:510})});
+  ok(JSON.stringify(e2.shows)==='["video"]','a shelf already at its end: swiping on (right-to-left) moves to the next section');
+  const e3=makeEnv();e3.state.current='reader';const s3=shelf({sl:0});
+  swipe(e3,{target:s3,x0:100,x1:300,beforeEnd:()=>{s3.parentElement.scrollLeft=40}});
+  ok(e3.shows.length===0,'a shelf that moved during the drag: no section change');
+  const e4=makeEnv();e4.state.current='reader';
+  swipe(e4,{target:el({parent:el({style:{overflowX:'auto'},sw:390,cw:390})})});
+  ok(JSON.stringify(e4.shows)==='["video"]','an overflow:auto box with nothing to scroll sideways does not block swiping');
+}
+/* the Books landing as the real CSS draws it: #viewerBackground and #viewerArea are touch-action:none, the cards sit in a sideways shelf */
+{
+  const bg=el({id:'viewerBackground',style:{touchAction:'none'}}),area=el({id:'viewerArea',parent:bg,style:{touchAction:'none'}});
+  const hero=el({parent:area}),cards=el({parent:el({parent:area,style:{overflowX:'auto'},sw:1400,cw:390})});
+  const e=makeEnv();e.state.current='reader';
+  swipe(e,{target:hero});gone(e);
+  ok(JSON.stringify(e.shows)==='["video"]','Books landing: swiping on the logo / heading area moves to Videos');
+  e.state.current='reader';swipe(e,{target:hero,x0:100,x1:300});gone(e);
+  ok(JSON.stringify(e.shows)==='["video","front"]','Books landing: swiping back moves to the Front Page');
+  const e2=makeEnv();e2.state.current='reader';swipe(e2,{target:cards});
+  ok(e2.shows.length===0,'Books landing: dragging the book shelf still scrolls the shelf');
+  const other=el({id:'someWidget',parent:area,style:{touchAction:'none'}});
+  const e3=makeEnv();e3.state.current='reader';swipe(e3,{target:other});
+  ok(e3.shows.length===0,'any other touch-action:none element on the landing still keeps its own gestures');
 }
 never('touch begins inside something that owns its gestures (touch-action:none): ignored',{target:el({parent:el({parent:el({style:{touchAction:'none'}})})})});
 never('two fingers: ignored',{},{fingers:2});

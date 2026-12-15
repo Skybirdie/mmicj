@@ -33,8 +33,13 @@
    - the touch begins near the left/right screen edge (the browser's
      own back/forward gesture), inside the Front Page media panel,
      on a slider / text field / video / canvas / iframe, or inside
-     anything that scrolls sideways or owns its own touch gestures
-     (touch-action:none), such as shelves and the circle grid
+     anything that owns its own touch gestures (touch-action:none),
+     such as the circle grid
+   - the touch begins on a shelf that scrolls sideways (the Books shelf,
+     video and slideshow rows) and the swipe would scroll that shelf.
+     The shelf always wins while it can still move that way; once it is
+     at its end, one more swipe in that direction (the shelf not moving)
+     moves on to the next / previous section
    - more than one finger is used, the movement is mostly vertical,
      it is too short or too slow, or text is being selected
    - Share Mode pages (/s/...), which have their own navigation
@@ -71,8 +76,14 @@ window.SwipeSections = (function () {
         "input", "select", "textarea", "iframe", "video", "audio", "canvas",
         "[role=\"slider\"]", "[contenteditable=\"true\"]",
         ".front-media-content", ".front-media-controls",
-        ".skymedia-zoom-container", "#viewerArea", "#viewerBackground"
+        ".skymedia-zoom-container"
     ].join(",");
+
+    /* #viewerBackground / #viewerArea are the Book Reader's zoom and page-turn surface
+       (touch-action:none), and the Books landing screen is drawn inside them. While a
+       book is open blocked() already stops every swipe, so on the landing these two
+       are not treated as owning the gesture. */
+    const READER_SURFACE_IDS = ["viewerBackground", "viewerArea"];
 
     /* Open overlays that block swiping (the check for generic modals is
        [aria-modal="true"] that is actually visible). */
@@ -100,6 +111,7 @@ window.SwipeSections = (function () {
     let startX = 0;
     let startY = 0;
     let startTime = 0;
+    let startScrollers = [];
     let lastSwitch = 0;
 
 
@@ -253,49 +265,79 @@ window.SwipeSections = (function () {
         return itemIsOpen(AppSwitcher.current()) || overlayIsOpen();
     }
 
-    /* May a touch that began on `target` at horizontal position `x` start a swipe? */
+    function scrollEdges(scroller) {
+
+        const max = scroller.scrollWidth - scroller.clientWidth;
+
+        return {
+            atStart: scroller.scrollLeft <= 1,
+            atEnd: scroller.scrollLeft >= max - 1
+        };
+    }
+
+    /* May a touch that began on `target` at horizontal position `x` start a swipe?
+       Returns null (no) or the list of sideways-scrolling shelves under the finger.
+       A shelf keeps every drag while it can still scroll that way; a swipe may only
+       "hand off" to a section change when the shelf was already at its end in the
+       swiping direction and has not moved (see onTouchEnd / handOffAllowed). */
     function mayStartOn(target, x) {
 
         if (typeof x !== "number" || x < EDGE_PX || x > (window.innerWidth || 0) - EDGE_PX) {
-            return false;
+            return null;
         }
 
         let element = target && target.nodeType === 3 ? target.parentElement : target;
 
         if (!element || typeof element.closest !== "function") {
-            return false;
+            return null;
         }
+
+        const scrollers = [];
 
         try {
 
             if (element.closest(IGNORE_START_SELECTOR)) {
-                return false;
+                return null;
             }
 
-            /* Anything above the touch that scrolls sideways, or owns its own
-               gestures, keeps the touch for itself. */
+            /* Anything above the touch that owns its own gestures keeps the touch for itself. */
             for (; element && element.nodeType === 1; element = element.parentElement) {
 
                 const style = window.getComputedStyle(element);
 
-                if (style.touchAction === "none") {
-                    return false;
+                if (style.touchAction === "none" && READER_SURFACE_IDS.indexOf(element.id) < 0) {
+                    return null;
                 }
 
                 if (
                     (style.overflowX === "auto" || style.overflowX === "scroll") &&
                     element.scrollWidth > element.clientWidth + 1
                 ) {
-                    return false;
+                    scrollers.push({ element, start: scrollEdges(element) });
                 }
             }
 
         }
         catch (error) {
-            return false;
+            return null;
         }
 
-        return true;
+        return scrollers;
+    }
+
+    /* Finger moved dx (negative = leftwards, which would scroll a shelf towards its end).
+       Every shelf under the finger must have been at that end when the touch began,
+       and still be there now (it did not scroll during the drag). */
+    function handOffAllowed(scrollers, dx) {
+
+        return scrollers.every(item => {
+
+            const now = scrollEdges(item.element);
+
+            return dx < 0
+                ? item.start.atEnd && now.atEnd
+                : item.start.atStart && now.atStart;
+        });
     }
 
 
@@ -319,10 +361,13 @@ window.SwipeSections = (function () {
 
             const touch = event.touches[0];
 
-            if (!mayStartOn(event.target, touch.clientX)) {
+            const scrollers = mayStartOn(event.target, touch.clientX);
+
+            if (!scrollers) {
                 return;
             }
 
+            startScrollers = scrollers;
             startX = touch.clientX;
             startY = touch.clientY;
             startTime = Date.now();
@@ -381,14 +426,16 @@ window.SwipeSections = (function () {
 
             const touch = event.changedTouches[0];
 
+            const dx = touch.clientX - startX;
+
             const direction = decide(
-                touch.clientX - startX,
+                dx,
                 touch.clientY - startY,
                 now - startTime,
                 window.innerWidth
             );
 
-            if (!direction) {
+            if (!direction || !handOffAllowed(startScrollers, dx)) {
                 return;
             }
 
