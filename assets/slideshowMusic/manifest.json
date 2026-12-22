@@ -1,7 +1,8 @@
 [
-  "strings-melody-1.mp3",
-  "Heavenly - Royalty free Harp Music.mp3",
-  "Royalty Free Harp Music.mp3",
-  "Relaxing Harp Music.mp3",
-  "konstantinpazuzustudio-forest-harp-harp-and-birds-525281.mp3"
+{ "file": "strings-melody-1.mp3", "title": "strings-melody-1", "attribution": "MMicj" },
+{ "file": "Heavenly - Royalty free Harp Music.mp3", "title": "Heavenly - Royalty free Harp Music", "attribution": "..." },
+{ "file": "Royalty Free Harp Music.mp3", "title": "Royalty Free Harp Music", "attribution": "Joshua Mullins
+www.youtube.com/@joshuamullins1172" },
+{ "file": "Relaxing Harp Music.mp3", "title": "Relaxing Harp Music", "attribution": "..." },
+{ "file": "konstantinpazuzustudio-forest-harp-harp-and-birds-525281.mp3", "title": "harp-and-birds", "attribution": "Music: "Forest Harp" by Konstantin PazuzuStudio (via Pixabay / Jamendo)" }
 ]
