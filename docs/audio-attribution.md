@@ -8,8 +8,8 @@ Escape closes the box (and only the box).
 
 ## Where the credit comes from
 
-* **A track attached to an item** (upload or portal): a new optional item field,
-  `audioAttribution` (plain text, line breaks allowed). `audio: { url, attribution }`
+* **A track attached to an item**: a new optional item field, `audioAttribution`. The admin portal fills it automatically from the
+  credit saved for that audio file in its Media Library (no typing per item). `audio: { url, attribution }`
   is also accepted.
 * **A track picked from the Music library**: `assets/slideshowMusic/manifest.json`.
   Entries may stay plain filenames, or become objects:

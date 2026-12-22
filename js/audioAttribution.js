@@ -13,6 +13,13 @@
    removed with the viewer's own audio. It has no timers running once
    the words have faded, makes no network requests and stores nothing.
 
+   The credit text may carry a few safe inline tags, written by the admin portal's
+   attribution box: <b> <i> <sub> <sup> and <a href="https://...">, with & < >
+   as &amp; &lt; &gt;. Anything else is shown as plain text, never as markup: the
+   box is built from DOM nodes (createElement / createTextNode), never innerHTML,
+   and a link must be http(s). Plain text with line breaks (the earlier format)
+   still works unchanged.
+
    Usage (viewers call these; nothing else needs to):
 
        AudioAttribution.show(hostElement, text, key);
@@ -61,9 +68,72 @@
             .trim();
     }
 
+    /* The credit as readable text: tags removed, entities decoded. */
+    function toText(markup) {
+        return String(markup == null ? "" : markup)
+            .replace(/<\/?(?:b|i|sub|sup|a)(?: href="[^"]*")?>/g, "")
+            .replace(/&(amp|lt|gt|quot);/g, function (m, e) {
+                return { amp: "&", lt: "<", gt: ">", quot: "\"" }[e];
+            });
+    }
+
+    function unescapeText(t) {
+        return t.replace(/&(amp|lt|gt|quot);/g, function (m, e) {
+            return { amp: "&", lt: "<", gt: ">", quot: "\"" }[e];
+        });
+    }
+
+    /* markup -> a small tree: { t: "text", v } or { t: "el", tag, href, kids }.
+       Only the five tags above are understood; a link needs an http(s) address.
+       Unclosed tags are closed at the end; a stray closing tag is ignored. */
+    function tree(markup) {
+        var root = { kids: [] }, stack = [root];
+        var re = /<(\/?)(b|i|sub|sup|a)((?: href="[^"]*")?)>|[^<]+|</g, m;
+        var src = String(markup == null ? "" : markup);
+        while ((m = re.exec(src))) {
+            var top = stack[stack.length - 1];
+            if (m[2] === undefined) {
+                top.kids.push({ t: "text", v: unescapeText(m[0]) });
+                continue;
+            }
+            var tag = m[2];
+            if (m[1] === "/") {
+                for (var i = stack.length - 1; i > 0; i--) {
+                    if (stack[i].tag === tag) { stack.length = i; break; }
+                }
+                continue;
+            }
+            var href = "";
+            if (tag === "a") {
+                var h = /href="([^"]*)"/.exec(m[3] || "");
+                href = h ? unescapeText(h[1]).trim() : "";
+                if (!/^https?:\/\/[^\s"'<>]+$/i.test(href)) href = "";
+            }
+            var el = { t: "el", tag: tag, href: href, kids: [] };
+            top.kids.push(el);
+            stack.push(el);
+        }
+        return root.kids;
+    }
+
+    function build(nodes, parent) {
+        nodes.forEach(function (n) {
+            if (n.t === "text") { parent.appendChild(document.createTextNode(n.v)); return; }
+            if (n.tag === "a" && !n.href) { build(n.kids, parent); return; }     /* a link without a safe address is just its words */
+            var el = document.createElement(n.tag);
+            if (n.tag === "a") {
+                el.setAttribute("href", n.href);
+                el.setAttribute("target", "_blank");
+                el.setAttribute("rel", "noopener noreferrer");
+            }
+            build(n.kids, el);
+            parent.appendChild(el);
+        });
+    }
+
     /* The first few words, with a trailing ellipsis when more follow. */
     function preview(text) {
-        var words = clean(text).split(" ").filter(Boolean);
+        var words = clean(toText(text)).split(" ").filter(Boolean);
         if (!words.length) return "";
         if (words.length <= PREVIEW_WORDS) return words.join(" ");
         return words.slice(0, PREVIEW_WORDS).join(" ") + "\u2026";
@@ -123,7 +193,7 @@
         box.className = "audio-attrib-box";
         box.id = id;
         box.setAttribute("role", "tooltip");
-        box.textContent = full;
+        build(tree(full), box);
 
         root.appendChild(button);
         root.appendChild(words);
@@ -224,6 +294,8 @@
         show: show,
         hide: hide,
         preview: preview,
+        toText: toText,
+        tree: tree,
         closeIfOpen: closeIfOpen
     };
 })();

@@ -44,6 +44,22 @@ ok(pv('"Harp Strum" by freesound_community, CC BY 4.0')==='"Harp Strum" by frees
 ok(pv('  a\n b \n c d e ')==='a b c d\u2026','whitespace and line breaks are collapsed in the preview');
 ok(pv('')===''&&pv(null)==='','empty -> empty');
 
+/* ---------- 3b. markup from the portal's attribution box ---------- */
+const AA=w2.AudioAttribution;
+const M='<b>Music:</b> H<sub>2</sub>O &amp; E=mc<sup>2</sup> by <a href="https://example.com/a?x=1&amp;y=2">Jane</a>\n\u00a9 \u2117 \u266a';
+ok(AA.toText(M)==='Music: H2O & E=mc2 by Jane\n\u00a9 \u2117 \u266a','toText removes the tags and decodes the entities');
+ok(pv(M)==='Music: H2O & E=mc2\u2026','the first-words preview is built from the readable text (never shows tags)');
+const T=AA.tree(M);
+const flat=n=>n.t==='text'?n.v:'['+n.tag+(n.href?' '+n.href:'')+':'+n.kids.map(flat).join('')+']';
+ok(T.map(flat).join('')==='[b:Music:] H[sub:2]O & E=mc[sup:2] by [a https://example.com/a?x=1&y=2:Jane]\n\u00a9 \u2117 \u266a','tree(): b / sub / sup / a understood, entities decoded, link address kept');
+ok(AA.tree('<a href="javascript:alert(1)">x</a>')[0].href==='','a link that is not http(s) loses its address (shown as plain words)');
+ok(AA.tree('<script>alert(1)</script><img src=x onerror=y>')[0].t==='text','tags outside the five are plain text, never elements');
+ok(AA.tree('<b>open <i>nested</b> stray</i> end').map(flat).join('')==='[b:open [i:nested]] stray end','unclosed and stray tags cannot break the structure');
+ok(AA.tree('Tom & Jerry <3 and 5 < 6').map(flat).join('')==='Tom & Jerry <3 and 5 < 6','older plain text with & and < still reads as typed');
+const aaSrc=rd('./js/audioAttribution.js').replace(/\/\*[\s\S]*?\*\//g,'');
+const inner=[...aaSrc.matchAll(/\.innerHTML\s*=\s*([^;]+);/g)].map(m=>m[1].trim());
+ok(/createTextNode/.test(aaSrc)&&inner.length===1&&inner[0]==='ICON_SVG','credit text goes in as text nodes; the only innerHTML is the fixed music-note icon');
+
 /* ---------- 4. worker ---------- */
 let worker=null;
 try{worker=(await import('./worker.mjs')).default}catch(e){console.log('skip worker part (copy worker.js to worker.mjs to run it)')}

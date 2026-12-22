@@ -174,6 +174,20 @@
         visibility 0s linear .12s;
 }
 
+/* links and sub/superscripts inside a credit */
+.audio-attrib-box a{
+    color:#04504a;
+    text-decoration:underline;
+    text-underline-offset:2px;
+    word-break:break-word;
+}
+.audio-attrib-box a:hover{ color:#022f2b; }
+.audio-attrib-box sub,
+.audio-attrib-box sup{
+    font-size:.78em;
+    line-height:0;
+}
+
 .audio-attrib.is-open .audio-attrib-box{
     opacity:1;
     visibility:visible;
