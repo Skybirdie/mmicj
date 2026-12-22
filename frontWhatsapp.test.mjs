@@ -351,7 +351,11 @@ async function holdAndRelease(e, pointer = touch) {
     ok(tooSmall === 0, 'phones 320-700px: every button stays at least 44px (a comfortable tap target)');
   }
   ok(['width:60px', 'height:60px', 'padding:8px', 'border-radius:8px', 'color:#5eead4', 'width:78%', 'height:78%'].every(t => waCss.includes(t) && formsCss.includes(t)), 'css: same size, padding, radius, icon size and colours as the join button');
-  ok(/bottom:0;/.test(waCss) && /bottom:clamp\(110px,20vw,25%\)/.test(waCss), 'css: same bottom offsets as the others');
+  ok(/bottom:var\(--fb-lift,0px\);/.test(waCss) && /bottom:clamp\(110px,20vw,25%\)/.test(waCss), 'css: same bottom offsets as the others (wide: lifted above the bottom waves by --fb-lift; phones unchanged)');
+  const fpCss = fs.readFileSync(new URL('./css/front-page.css', import.meta.url), 'utf8'), ffCss = fs.readFileSync(new URL('./css/front-forms.css', import.meta.url), 'utf8');
+  ok(/#frontShareButton\{[^}]*bottom:var\(--fb-lift,0px\)/.test(fpCss) && /#frontFormsButton\{[^}]*bottom:var\(--fb-lift,0px\)/.test(ffCss), 'css: share and join buttons use the same --fb-lift');
+  ok(/@media \(min-width:701px\)\{\s*#frontPage\{--fb-lift:calc\(var\(--front-wave-h\) - 8px\);\}/.test(fpCss) && /height:var\(--front-wave-h,10dvh\)/.test(fpCss), 'css: --fb-lift follows the wave band height on wide screens only');
+  ok(/bottom:calc\(var\(--fb-lift,0px\) \+ 76px\)/.test(fpCss), 'css: the share popover follows the lifted share button');
   ok(['#d9fff6', '#7ef0dc', '#2fc4b2'].every(c => index.split(c).length - 1 >= 2), 'icon uses the same teal gradient stops as the join icon');
   ok(/-webkit-touch-callout:none/.test(waCss) && /user-select:none/.test(waCss) && /#frontWhatsappButton\.is-armed\{/.test(waCss) && /touch-action:manipulation/.test(waCss), 'css: no callout / selection while pressed, hold cue exists');
 }

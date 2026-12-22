@@ -22,6 +22,15 @@
     --front-upper-backdrop:url("../assets/front-top-graphic.png");
     --front-lower-backdrop:url("../assets/front-bottom-graphic.png");
 
+    /* Height of the two wave bands (.front-wave). On wide screens the join / WhatsApp / share
+       buttons sit just above the bottom band: --fb-lift is how far above the bottom edge of the
+       screen they are (the band height, less a few px because the icons have some empty margin
+       inside their 60px box). It is 0 on phones, where those buttons have their own bottom
+       offset (the <=700px rules below and in front-forms.css / front-whatsapp.css), and the
+       share popover below follows it. */
+    --front-wave-h:10dvh;
+    --fb-lift:0px;
+
     /* Fill the viewport exactly. Width/height are left to inset:0 rather
        than 100vw / 100dvh: in an installed PWA (standalone window) the
        vw/dvh units can come out a fraction of a pixel short of the real
@@ -223,7 +232,7 @@ html[data-theme="dark"] #frontPage{
     left:0;
     right:0;
     width:100%;
-    height:10dvh;
+    height:var(--front-wave-h,10dvh);
 
     display:block;
 
@@ -1038,7 +1047,7 @@ html[data-theme="dark"] #frontPage{
 #frontShareButton{
     position:fixed;
     right:clamp(60px,5vw,20%);
-    bottom:0;
+    bottom:var(--fb-lift,0px);
     z-index:200;
 
     width:60px;
@@ -1089,6 +1098,11 @@ html[data-theme="dark"] #frontPage{
 #frontShareButton:focus-visible{
     outline:2px solid #fff;
     outline-offset:3px;
+}
+
+/* Wide screens only: lift the three buttons to just above the bottom wave band. */
+@media (min-width:701px){
+    #frontPage{--fb-lift:calc(var(--front-wave-h) - 8px);}
 }
 
 @media (max-width:700px){
@@ -1218,14 +1232,14 @@ html[data-theme="dark"] #frontSharePanel{
     transform:none;
 }
 
-/* Wide screens: popover above the share button, aligned to it. */
+/* Wide screens: popover above the share button, aligned to it (the button is lifted by --fb-lift). */
 @media (min-width:701px){
     #frontSharePanel .frontShareDialog{
         right:clamp(60px,5vw,20%);
-        bottom:76px;
+        bottom:calc(var(--fb-lift,0px) + 76px);
         width:380px;
         max-width:calc(100vw - 24px);
-        max-height:calc(100dvh - 100px);
+        max-height:calc(100dvh - 100px - var(--fb-lift,0px));
         transform-origin:100% 100%;
     }
 
