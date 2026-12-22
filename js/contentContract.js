@@ -621,6 +621,27 @@ function toYouTubeEmbedUrl(value) {
 
 
             /*
+             Optional credit for the separate audio track (shown by
+             js/audioAttribution.js). Only present when there is one.
+            */
+
+            const audioAttribution =
+                string(raw.audioAttribution) ||
+                (
+                    raw.audio &&
+                    typeof raw.audio === "object"
+                        ? string(raw.audio.attribution)
+                        : ""
+                );
+
+            if (audioAttribution) {
+
+                item.audioAttribution =
+                    audioAttribution;
+            }
+
+
+            /*
              Legacy dateAdd compatibility.
 
              New Glide data should use date.

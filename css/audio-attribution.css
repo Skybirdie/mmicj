@@ -1,0 +1,191 @@
+/* =========================================================
+   mmicj music attribution  (css/audio-attribution.css)
+   Companion to js/audioAttribution.js.
+
+   1. The overlay (tiny icon + first few words), bottom-left.
+   2. Where it sits in each viewer.
+   3. The full-credit box (teal twin of the pale-yellow item-info box).
+   ========================================================= */
+
+/* ---------- 1. icon + words ---------- */
+
+.audio-attrib{
+    position:absolute;
+    left:max(10px,env(safe-area-inset-left,0px));
+    bottom:66px;                    /* clear of the slideshow status bar */
+    z-index:96;
+
+    display:flex;
+    align-items:center;
+    gap:5px;
+    max-width:calc(100% - 20px);
+
+    /* The wrapper never blocks the viewer underneath; only the icon,
+       the words and the open box take pointer events. */
+    pointer-events:none;
+}
+
+.audio-attrib-icon{
+    flex:0 0 auto;
+    position:relative;
+
+    width:20px;
+    height:20px;
+    box-sizing:border-box;
+    padding:0;
+    border:0;
+    border-radius:50%;
+
+    display:flex;
+    align-items:center;
+    justify-content:center;
+
+    background:linear-gradient(145deg,#0f8f83,#2bb5a5);
+    color:#f2fffc;
+    box-shadow:0 1px 5px rgba(0,0,0,.3);
+
+    cursor:pointer;
+    pointer-events:auto;
+    -webkit-tap-highlight-color:transparent;
+
+    opacity:.95;
+    transition:opacity .4s ease,transform .2s ease;
+}
+
+/* A fingertip-sized hit area without a bigger icon. */
+.audio-attrib-icon::after{
+    content:"";
+    position:absolute;
+    inset:-6px;
+    border-radius:50%;
+}
+
+.audio-attrib-icon svg{
+    display:block;
+    width:13px;
+    height:13px;
+    pointer-events:none;
+}
+
+.audio-attrib-icon:hover,
+.audio-attrib-icon:focus-visible,
+.audio-attrib.is-open .audio-attrib-icon{
+    opacity:1;
+    transform:scale(1.08);
+}
+
+.audio-attrib-icon:focus-visible{
+    outline:2px solid #66CDAA;
+    outline-offset:2px;
+}
+
+.audio-attrib-preview{
+    min-width:0;
+    max-width:min(15em,calc(100vw - 90px));
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+
+    padding:2px 8px;
+    border-radius:999px;
+
+    background:linear-gradient(145deg,rgba(6,64,58,.82),rgba(16,110,100,.82));
+    color:#eafffb;
+    font-size:11px;
+    line-height:16px;
+
+    pointer-events:none;
+    transition:opacity .5s ease,max-width .5s ease,padding .5s ease;
+}
+
+/* After a few seconds: words gone, a quiet icon remains. */
+.audio-attrib.is-quiet .audio-attrib-preview{
+    opacity:0;
+    max-width:0;
+    padding-left:0;
+    padding-right:0;
+}
+.audio-attrib.is-quiet .audio-attrib-icon{
+    opacity:.5;
+}
+
+
+/* ---------- 2. placement ---------- */
+
+/* On phones the slideshow's centered playback toolbar sits just above
+   the status bar, so the overlay rides above that row instead. */
+@media (max-width:700px){
+    #slideshowViewer .audio-attrib{
+        bottom:112px;
+    }
+}
+
+/* Front Page centerpiece: inside the picture area itself. */
+.front-media-content .audio-attrib{
+    bottom:8px;
+    left:8px;
+}
+
+
+/* ---------- 3. the full-credit box ---------- */
+
+.audio-attrib-box{
+    position:absolute;
+    left:0;
+    bottom:calc(100% + 6px);
+
+    box-sizing:border-box;
+    width:max-content;          /* not the icon's width: size to the text */
+    min-width:110px;
+    max-width:min(280px,calc(100vw - 24px));
+    max-height:40vh;
+    overflow:auto;
+
+    padding:7px 10px;
+
+    border:1px solid rgba(0,92,82,.3);
+    border-radius:10px;
+
+    background:linear-gradient(
+        145deg,
+        #e6fcf8 0%,
+        #bff2e9 55%,
+        #92e2d3 100%
+    );
+    color:#06403a;
+
+    box-shadow:
+        0 8px 22px rgba(0,0,0,.28),
+        inset 0 1px 0 rgba(255,255,255,.65);
+
+    font-size:11.5px;
+    line-height:1.35;
+    text-align:left;
+    white-space:pre-line;
+    overflow-wrap:break-word;
+
+    opacity:0;
+    visibility:hidden;
+    transform:translateY(2px);
+    pointer-events:none;
+    transition:
+        opacity .12s ease,
+        transform .12s ease,
+        visibility 0s linear .12s;
+}
+
+.audio-attrib.is-open .audio-attrib-box{
+    opacity:1;
+    visibility:visible;
+    transform:none;
+    pointer-events:auto;
+    transition-delay:0s;
+}
+
+@media (prefers-reduced-motion:reduce){
+    .audio-attrib-icon,
+    .audio-attrib-preview,
+    .audio-attrib-box{
+        transition:none;
+    }
+}

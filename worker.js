@@ -745,6 +745,18 @@ function normalizeShareItem(
     }
   }
 
+  /* Optional credit for the separate audio track. Only stored when
+     present, so existing records stay byte-for-byte unchanged. */
+  const audioAttribution =
+    String(
+      item.audioAttribution ?? ""
+    ).trim();
+
+  if (audioAttribution) {
+    result.audioAttribution =
+      audioAttribution;
+  }
+
   if (
     !result.id ||
     !result.type
@@ -1767,6 +1779,13 @@ function normalizeCatalogPublishItem(rawItem) {
 
   if (rawItem.dateAdd !== undefined) {
     cleanedItem.dateAdd = cleanString(rawItem.dateAdd);
+  }
+
+  /* Only stored when present, so unchanged catalog records are not
+     rewritten (idempotent publish stays idempotent). */
+  const audioAttribution = cleanString(rawItem.audioAttribution);
+  if (audioAttribution) {
+    cleanedItem.audioAttribution = audioAttribution;
   }
 
   if (!cleanedItem.id) {

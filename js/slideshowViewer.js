@@ -81,6 +81,13 @@ window.SlideshowViewer = (function () {
                     return;
                 }
 
+                /* An open music-credit box closes first, same idea. */
+                if (window.AudioAttribution && AudioAttribution.closeIfOpen(root)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    return;
+                }
+
                 if (current) {
                     event.preventDefault();
                     event.stopPropagation();
@@ -88,6 +95,12 @@ window.SlideshowViewer = (function () {
                 }
             }, true);
         }
+        audio?.addEventListener("playing", () => {
+            if (audioMode === "original" && current?.audio) {
+                showAttribution(current.audioAttribution, "item:" + (current.id || current.audio));
+            }
+        });
+
         audio?.addEventListener("ended", () => {
             if (audioMode === "original" && current?.audio) {
                 audioCompleted = true;
@@ -167,9 +180,13 @@ return true;
                     (entry && typeof entry === "object" && entry.title) ||
                     titleFromFilename(file);
 
+                const attribution =
+                    (entry && typeof entry === "object" && entry.attribution) || "";
+
                 MUSIC_LIBRARY.push({
                     file,
                     title,
+                    attribution: String(attribution).trim(),
                     url: MUSIC_MANIFEST_URL.replace("manifest.json", "") + file
                 });
 
@@ -596,7 +613,19 @@ function playSound(src, volume=1){
 
 }
 
+    /* Music credit overlay (js/audioAttribution.js). Shown only while
+       separate audio is actually playing; removed with that audio. */
+    function showAttribution(text, key){
+        if(window.AudioAttribution && root) AudioAttribution.show(root, text, key);
+    }
+
+    function hideAttribution(){
+        if(window.AudioAttribution && root) AudioAttribution.hide(root);
+    }
+
     function stopAudio(){
+
+    hideAttribution();
 
     audio?.pause();
 
@@ -676,7 +705,7 @@ function stopForMediaManager() {
     function startSelectedAudio() { /* ------------------------------------------------------- FULL AUDIO RESET Every time the sound mode changes, the previous audio source must be completely stopped and discarded. ------------------------------------------------------- */ stopAudio(); audioCompleted = false; audioNeedsGesture = false; if (!current) { updateAudioCue(); return; } /* ------------------------------------------------------- ORIGINAL ITEM AUDIO ------------------------------------------------------- */ if (audioMode === "original" && current.audio && audio) { let audioUrl = String(current.audio).trim(); /* * Support Markdown-style audio URLs if they occur * in content supplied by Glide. */ const markdownMatch = audioUrl.match( /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/ ); if (markdownMatch) { audioUrl = markdownMatch[2]; } /* * Remove accidental surrounding quotes. */ audioUrl = audioUrl .replace(/^["']+|["']+$/g, "") .trim(); if (!audioUrl) { console.warn( "[SlideshowViewer] Original sound selected " + "but the audio URL is empty." ); updateAudioCue(); return; } console.log( "[SlideshowViewer] Loading original audio:", audioUrl ); audio.src = audioUrl; audio.preload = "auto"; audio.muted = muted; /* * Keep the source attached even if autoplay is rejected. */ audio.load(); /* * If playback was already active, attempt to continue * immediately. */ if (playing) { const playPromise = audio.play(); if ( playPromise && typeof playPromise.catch === "function" ) { playPromise.catch(error => { /* * NotAllowedError is expected when Share Mode * tries to begin unmuted audio without a * user gesture. */ audioNeedsGesture = true; console.warn( "[SlideshowViewer] Original sound autoplay " + "was blocked or failed:", error ); updateAudioCue(); }); } } /* * Show the cue immediately when this item has original * audio available. If autoplay succeeds, it changes to * the normal "Original sound" indication. */ if (audio.paused) { audioNeedsGesture = true; } updateAudioCue(); return; } /* ------------------------------------------------------- MUSIC ------------------------------------------------------- */ if (
     audioMode === "music" &&
     selectedMusicTrack
-) { const track = selectedMusicTrack; musicAudio = new Audio(track.url); musicAudio.preload = "auto"; musicAudio.loop = false; musicAudio.muted = muted; musicAudio.addEventListener("ended", () => { /* * The selected music track has ended. * * Do not permanently stop the slideshow. The * slideshow may continue/loop according to its * normal playback behavior. */ audioCompleted = true; if ( playing && slideCount() && index >= slideCount() - 1 ) { finish(); } }); if (playing) { const playPromise = musicAudio.play(); if ( playPromise && typeof playPromise.catch === "function" ) { playPromise.catch(error => { audioNeedsGesture = true; console.warn( "[SlideshowViewer] Music autoplay was " + "blocked or failed:", error ); updateAudioCue(); }); } } if (musicAudio.paused) { audioNeedsGesture = true; } updateAudioCue(); return; } /* ------------------------------------------------------- NONE / PAGE TURN EFFECTS These modes intentionally have no continuous audio source. ------------------------------------------------------- */ updateAudioCue(); } 
+) { const track = selectedMusicTrack; musicAudio = new Audio(track.url); musicAudio.preload = "auto"; musicAudio.loop = false; musicAudio.muted = muted; musicAudio.addEventListener("playing", () => { showAttribution(track.attribution, "track:" + track.file); }); musicAudio.addEventListener("ended", () => { /* * The selected music track has ended. * * Do not permanently stop the slideshow. The * slideshow may continue/loop according to its * normal playback behavior. */ audioCompleted = true; if ( playing && slideCount() && index >= slideCount() - 1 ) { finish(); } }); if (playing) { const playPromise = musicAudio.play(); if ( playPromise && typeof playPromise.catch === "function" ) { playPromise.catch(error => { audioNeedsGesture = true; console.warn( "[SlideshowViewer] Music autoplay was " + "blocked or failed:", error ); updateAudioCue(); }); } } if (musicAudio.paused) { audioNeedsGesture = true; } updateAudioCue(); return; } /* ------------------------------------------------------- NONE / PAGE TURN EFFECTS These modes intentionally have no continuous audio source. ------------------------------------------------------- */ updateAudioCue(); } 
 
 
 function setAudioMode(mode) { const select = document.getElementById("slideshowAudioMode"); const requested = ["none", "original", "effects", "music"].includes(mode) ? mode : "none"; /* ------------------------------------------------------- DETERMINE THE ACTUAL NEW MODE FIRST ------------------------------------------------------- */ let nextMode = requested; if ( nextMode === "original" && !current?.audio ) { nextMode = "none"; } /* ------------------------------------------------------- LEAVING MUSIC This must happen BEFORE closeMusicPicker(). Otherwise closeMusicPicker() has no way to know that the user has already selected another audio mode. ------------------------------------------------------- */ if ( audioMode === "music" && nextMode !== "music" ) { /* * Stop the currently playing music immediately. */ if (musicAudio) { musicAudio.pause(); musicAudio.currentTime = 0; musicAudio.removeAttribute("src"); musicAudio.load(); musicAudio = null; } /* * Music is no longer the selected audio source. */ selectedMusicTrack = null; audioCompleted = false; audioNeedsGesture = false; } /* ------------------------------------------------------- SET THE NEW MODE BEFORE CLOSING THE PICKER ------------------------------------------------------- */ audioMode = nextMode; /* ------------------------------------------------------- CLOSE MUSIC PICKER Now that audioMode contains the NEW value, closing the picker cannot accidentally restore "music". ------------------------------------------------------- */ if (audioMode !== "music") { closeMusicPicker(); } /* ------------------------------------------------------- SYNCHRONIZE THE VISIBLE SELECTOR ------------------------------------------------------- */ if (select) { select.value = audioMode; const original = select.querySelector( 'option[value="original"]' ); if (original) { original.disabled = !current?.audio; } const music = select.querySelector( 'option[value="music"]' ); if (music) { music.disabled = !MUSIC_LIBRARY.length; } } /* ------------------------------------------------------- START ONLY THE NEWLY SELECTED AUDIO SOURCE ------------------------------------------------------- */ audioCompleted = false; audioNeedsGesture = false; startSelectedAudio(); /* ------------------------------------------------------- STATUS ------------------------------------------------------- */ setStatus( audioMode === "original" ? "Original sound" : audioMode === "music" ? "Music" : audioMode === "effects" ? "Page turn effects" : "No sound" ); updateAudioCue(); }

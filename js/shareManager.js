@@ -157,6 +157,16 @@ window.ShareManager = (function () {
                 );
         }
 
+        /* Optional credit for the separate audio track; only sent
+           when present so existing share records are unchanged. */
+        if (cleanString(item.audioAttribution)) {
+
+            result.audioAttribution =
+                cleanString(
+                    item.audioAttribution
+                );
+        }
+
         return result;
     }
 

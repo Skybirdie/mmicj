@@ -944,6 +944,22 @@ window.GlideContract = (function () {
 
 
             /*
+             Optional credit for the separate audio track
+             (js/audioAttribution.js). Only present when supplied.
+            */
+
+            if (
+                cleanString(raw.audioAttribution)
+            ) {
+
+                normalized.audioAttribution =
+                    cleanString(
+                        raw.audioAttribution
+                    );
+            }
+
+
+            /*
              Legacy video length remains available if
              supplied, but is NOT required by the new
              contract.

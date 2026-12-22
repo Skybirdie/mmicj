@@ -680,6 +680,15 @@ function openFull(item){
         const audio=new Audio(url);
         audio.loop=false;
         audio.muted=false;
+        /* Music credit: a tiny icon + first words inside the picture area
+           while the track plays (js/audioAttribution.js). */
+        const credit=item.raw && item.raw.audioAttribution;
+        if(credit && window.AudioAttribution){
+            audio.addEventListener("playing",()=>{
+                const area=host && host.querySelector(".front-media-content");
+                if(area) AudioAttribution.show(area,credit,"item:"+(item.raw.id||url));
+            });
+        }
         return audio;
     }
 
