@@ -499,6 +499,50 @@ html[data-theme="dark"] .ff-modal{
 }
 .ff-remove:hover{background:var(--ff-hover);}
 
+/* the PDF reading choice (Testify!, shown for a PDF only) */
+.ff-choices{min-width:0;padding:0;border:0;}
+.ff-choices[hidden]{display:none!important;}
+.ff-choices legend{padding:0;}
+.ff-choice{
+    display:flex;
+    gap:10px;
+    align-items:center;
+    min-height:44px;
+    box-sizing:border-box;
+    margin-top:6px;
+    padding:6px 12px;
+    border:1px solid var(--ff-field-line);
+    border-radius:10px;
+    background:var(--ff-field);
+    cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+}
+.ff-choice input{flex:0 0 auto;width:20px;height:20px;margin:0;accent-color:var(--ff-accent);}
+.ff-choice span{font-size:14.5px;font-weight:600;line-height:1.3;color:var(--ff-text);}
+.ff-choice small{display:block;margin-top:1px;font-size:12.5px;font-weight:400;color:var(--ff-muted);}
+.ff-choice-clear{
+    min-height:34px;
+    margin:4px 0 0;
+    padding:0 2px;
+    border:0;
+    background:none;
+    color:var(--ff-accent);
+    font:600 13px/1 Inter,"Segoe UI",Roboto,Arial,sans-serif;
+    text-decoration:underline;
+    cursor:pointer;
+}
+.ff-choice-clear[hidden]{display:none;}
+.ff-choice-note{
+    margin:6px 0 0;
+    padding:8px 12px;
+    border-left:3px solid var(--ff-accent);
+    background:var(--ff-hover);
+    font-size:13.5px;
+    line-height:1.45;
+    color:var(--ff-text);
+}
+.ff-choice-note:empty{margin:0;padding:0;border:0;}
+
 /* the security check (Cloudflare Turnstile) */
 .ff-check{margin:14px 0 0;min-height:0;}
 .ff-check-note{margin:6px 0 0;font-size:12.5px;color:var(--ff-muted);}

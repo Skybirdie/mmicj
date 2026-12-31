@@ -21,6 +21,8 @@
               the type is detected from the file), Audio (only when the media
               is not a video), "share anonymously" box (only the admins see the
               name), Send with a second "Yes, send it" confirmation.
+              For a PDF only, one optional reading choice is offered and sent as
+              pdfReading: voice, music or silent (left out when none is chosen).
    Photos, videos, PDFs and audio go straight from the browser to R2 with a
    signed one-file link, with a progress bar. Text goes in one request.
 
@@ -44,6 +46,13 @@
     var MEDIA = { video: ["mp4", "webm", "mov", "m4v"], image: ["jpg", "jpeg", "png", "webp", "gif"], pdf: ["pdf"] };
     var AUDIO = ["mp3", "m4a", "aac", "wav", "ogg"];
     var KIND_LABEL = { video: "Video", image: "Photo", pdf: "PDF" };
+    /* How the sender would like a PDF read. The values are the ones mmicj-intake accepts. */
+    var PDF_READING = [
+        { value: "voice",  label: "Allow voice",    note: "It may be read aloud with Text to Speech." },
+        { value: "music",  label: "Request music",  note: "Ask for music to go with it." },
+        { value: "silent", label: "Silent reading", note: "Ask for it to be read silently." }
+    ];
+    var PDF_AUDIO_NOTE = "Your uploaded audio file may take precedence over the choice you made here.";
     var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     var DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];       /* 29 February is allowed */
 
@@ -598,6 +607,34 @@
         fMedia.appendChild(el("p", "ff-hint", "Photo up to " + mb(LIMITS.image) + ", video up to " + mb(LIMITS.video) + ", PDF up to " + mb(LIMITS.pdf) + ". We detect the type for you."));
         function setMediaBad(t){ mErr.textContent = t || ""; fMedia.setAttribute("data-bad", t ? "true" : "false"); }
 
+        /* how a PDF should be read: shown for a PDF only, one choice or none */
+        var fPdf = el("fieldset", "ff-field ff-choices"); fPdf.hidden = true;
+        var pdfLegend = el("legend", "ff-label", "How should this PDF be read?"); pdfLegend.appendChild(el("span", "ff-opt", "optional"));
+        fPdf.appendChild(pdfLegend);
+        var pdfRadios = PDF_READING.map(function(o){
+            var row = el("label", "ff-choice");
+            var radio = el("input"); radio.type = "radio"; radio.name = "pdfReading"; radio.value = o.value;
+            var text = el("span", "", o.label); text.appendChild(el("small", "", o.note));
+            row.appendChild(radio); row.appendChild(text); fPdf.appendChild(row);
+            radio.addEventListener("change", renderPdfChoice);
+            return radio;
+        });
+        var pdfClear = el("button", "ff-choice-clear", "Clear choice"); pdfClear.type = "button";
+        var pdfNote = el("p", "ff-choice-note", ""); pdfNote.setAttribute("role", "status");
+        fPdf.appendChild(pdfClear); fPdf.appendChild(pdfNote);
+        function pdfChoice(){
+            var picked = pdfRadios.filter(function(r){ return r.checked; })[0];
+            return picked ? picked.value : "";
+        }
+        function clearPdfChoice(){ pdfRadios.forEach(function(r){ r.checked = false; }); }
+        /* the note covers both orders: choice then audio, or audio then choice */
+        function renderPdfChoice(){
+            var choice = pdfChoice();
+            pdfClear.hidden = !choice;
+            pdfNote.textContent = choice && st.audio ? PDF_AUDIO_NOTE : "";
+        }
+        pdfClear.addEventListener("click", function(){ clearPdfChoice(); renderPdfChoice(); pdfRadios[0].focus(); });
+
         /* audio */
         var audioIn = el("input", "ff-sr"); audioIn.type = "file"; audioIn.id = "ffAudioIn"; audioIn.accept = "audio/*,.mp3,.m4a,.aac,.wav,.ogg";
         var audioPick = el("label", "ff-pick"); audioPick.setAttribute("for", "ffAudioIn");
@@ -631,7 +668,7 @@
         var checkNote = el("p", "ff-check-note", "");
         var check = makeCheck(checkBox, checkNote);
 
-        fields.appendChild(fTitle); fields.appendChild(fNick); fields.appendChild(fDesc); fields.appendChild(fMedia); fields.appendChild(fAudio);
+        fields.appendChild(fTitle); fields.appendChild(fNick); fields.appendChild(fDesc); fields.appendChild(fMedia); fields.appendChild(fPdf); fields.appendChild(fAudio);
         fields.appendChild(anonWrap); fields.appendChild(something); fields.appendChild(trapWrap); fields.appendChild(checkBox); fields.appendChild(checkNote);
         form.appendChild(fields);
         f.body = form;
@@ -651,6 +688,10 @@
             fAudio.setAttribute("data-disabled", noAudio ? "true" : "false");
             audioIn.disabled = noAudio;
             aHint.textContent = noAudio ? "Audio can only be added when the file is not a video." : "mp3, m4a, aac, wav or ogg, up to " + mb(LIMITS.audio) + ".";
+            var isPdf = !!st.media && st.mediaKind === "pdf";
+            fPdf.hidden = !isPdf;
+            if(!isPdf) clearPdfChoice();
+            renderPdfChoice();
         }
 
         function checkMedia(file){
@@ -756,6 +797,7 @@
             if(withToken) p.cf = check.token;
             if(st.media) p.media = { name: st.media.name, size: st.media.size };
             if(st.audio) p.audio = { name: st.audio.name, size: st.audio.size };
+            if(st.media && st.mediaKind === "pdf" && pdfChoice()) p.pdfReading = pdfChoice();
             return p;
         }
 
@@ -880,6 +922,7 @@
         function resetForm(){
             title.value = ""; nick.value = ""; desc.value = ""; anon.checked = false; trap.value = "";
             count.textContent = "0 / " + LIMITS.description;
+            clearPdfChoice();
             st.media = null; st.mediaKind = ""; st.audio = null; st.id = ""; st.started = false; st.uploads = null;
             [fTitle, fNick, fDesc].forEach(function(x){ x.setBad(""); });
             setMediaBad(""); setAudioBad(""); clearSomething(); say("");

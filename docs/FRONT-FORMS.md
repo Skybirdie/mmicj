@@ -54,6 +54,9 @@ The switches dim and disable the controls in the app; they do not change the int
   The confirmation circle shows `assets/garden.png` (set by `JOIN_DONE_IMAGE`); if the picture is missing or fails to load, the drawn sprout circle shows instead.
 * **Testify!:** Title and Name or nickname (required), Description, Media upload (photo, video or PDF, type detected from the file),
   Audio upload (switched off, with a note, when the media is a video), "Share anonymously" (only the admins ever see the name).
+  When the media is a PDF, one optional choice appears: **Allow voice**, **Request music** or **Silent reading** (sent to the intake
+  as `pdfReading` = `voice`, `music` or `silent`, in both `/api/testify` and `/api/testify/finish`). **Clear choice** removes it, and so does
+  removing the PDF. With a choice and an uploaded audio file together, a note says the audio may take precedence and Admin decides.
   Text alone, a file alone, or both are fine. There is no date or release field: the time is stamped by the Worker and every
   testimony is a draft until an admin decides.
 * **Files** go straight from the phone to R2 with a progress bar. The window cannot be closed while sending.
