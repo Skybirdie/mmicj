@@ -959,6 +959,21 @@ window.GlideContract = (function () {
             }
 
 
+            /* Optional seconds per slide (slideshows). */
+            const slideSeconds =
+                Number(raw.slideSeconds);
+
+            if (
+                Number.isInteger(slideSeconds) &&
+                slideSeconds >= 2 &&
+                slideSeconds <= 120
+            ) {
+
+                normalized.slideSeconds =
+                    slideSeconds;
+            }
+
+
             /*
              Legacy video length remains available if
              supplied, but is NOT required by the new
@@ -1155,7 +1170,7 @@ window.GlideContract = (function () {
         } else {
             item.source = "images";
             item.pdfUrl = "";
-            item.slides = urls.map(url => ({ image: url }));
+            item.slides = urls.map(url => ({ image: url, duration: item.slideSeconds }));
             item.slideCount = item.slides.length;
             item.slideshow = { source: "images", slides: item.slides.map(slide => ({ ...slide })) };
         }

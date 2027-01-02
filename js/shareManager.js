@@ -167,6 +167,13 @@ window.ShareManager = (function () {
                 );
         }
 
+        /* Optional seconds per slide, so a shared slideshow keeps its pace. */
+        if (Number(item.slideSeconds) > 0) {
+
+            result.slideSeconds =
+                Number(item.slideSeconds);
+        }
+
         return result;
     }
 

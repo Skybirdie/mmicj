@@ -642,6 +642,25 @@ function toYouTubeEmbedUrl(value) {
 
 
             /*
+             Optional seconds per slide for a slideshow, set in the
+             admin portal (2 to 120). Absent means the usual 5.
+            */
+
+            const slideSeconds =
+                Number(raw.slideSeconds);
+
+            if (
+                Number.isInteger(slideSeconds) &&
+                slideSeconds >= 2 &&
+                slideSeconds <= 120
+            ) {
+
+                item.slideSeconds =
+                    slideSeconds;
+            }
+
+
+            /*
              Legacy dateAdd compatibility.
 
              New Glide data should use date.
@@ -698,7 +717,7 @@ function toYouTubeEmbedUrl(value) {
                 } else {
                     item.source = "images";
                     item.pdfUrl = "";
-                    item.slides = urls.map(url => ({ image: url }));
+                    item.slides = urls.map(url => ({ image: url, duration: item.slideSeconds }));
                     item.slideCount = item.slides.length;
                     item.slideshow = { source: "images", slides: item.slides.map(slide => ({ ...slide })) };
                 }
@@ -917,7 +936,7 @@ function toYouTubeEmbedUrl(value) {
         } else {
             item.source = "images";
             item.pdfUrl = "";
-            item.slides = urls.map(url => ({ image: url }));
+            item.slides = urls.map(url => ({ image: url, duration: item.slideSeconds }));
             item.slideCount = item.slides.length;
             item.slideshow = { source: "images", slides: item.slides.map(slide => ({ ...slide })) };
         }

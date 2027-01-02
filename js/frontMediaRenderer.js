@@ -838,7 +838,7 @@ async function renderSlideshow(item,token){
                         sync();
                     });
                 }
-            },5000);
+            },(Number(item.raw.slideSeconds)||5)*1000);
         }
 
         async function draw(){

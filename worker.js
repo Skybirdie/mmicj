@@ -757,6 +757,11 @@ function normalizeShareItem(
       audioAttribution;
   }
 
+  const slideSeconds = Number(item.slideSeconds);
+  if (slideSeconds > 0) {
+    result.slideSeconds = slideSeconds;
+  }
+
   if (
     !result.id ||
     !result.type
@@ -1786,6 +1791,11 @@ function normalizeCatalogPublishItem(rawItem) {
   const audioAttribution = cleanString(rawItem.audioAttribution);
   if (audioAttribution) {
     cleanedItem.audioAttribution = audioAttribution;
+  }
+
+  const slideSeconds = Number(rawItem.slideSeconds);
+  if (slideSeconds > 0) {
+    cleanedItem.slideSeconds = slideSeconds;
   }
 
   if (!cleanedItem.id) {

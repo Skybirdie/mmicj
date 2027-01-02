@@ -468,7 +468,7 @@ container.appendChild(b);
         if(!playing||!current)return;
 
         const slide = current.slides?.[index];
-        const duration = Math.max(1, Number(slide?.duration) || 5);
+        const duration = Math.max(1, Number(slide?.duration) || Number(current.slideSeconds) || 5);
 
         timer=setTimeout(()=>next(true),duration*1000);
     }
