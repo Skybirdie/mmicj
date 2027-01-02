@@ -665,6 +665,11 @@ function stopAllMedia() {
 
 function stopForMediaManager() {
 
+    /* drop any fade in progress, so the next slideshow is not blocked by it */
+    transitionGeneration++;
+    transitionBusy = false;
+    pendingAdvance = false;
+
     playing = false;
     stopTimer();
     stopAudio();
@@ -1042,6 +1047,8 @@ function finish(){
 
     function close(){
         transitionGeneration++;
+        transitionBusy=false;      /* a fade cut short never reports done */
+        pendingAdvance=false;
         if(document.fullscreenElement && document.fullscreenElement===root){
             document.exitFullscreen?.();
         }
